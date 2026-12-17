@@ -48,7 +48,7 @@ header{overflow-x:clip}
   .shelf img{flex:0 0 10rem;width:10rem;aspect-ratio:1;object-fit:contain;background:var(--sheet);border-radius:.6rem;padding:.3rem;margin:-1.25rem 0 0 -2rem;box-shadow:var(--shadow);rotate:-3deg}
   .shelf img:nth-child(even){rotate:4deg;translate:0 .5rem}
 }
-/* Phones: tighter gaps, so the products stay near the top */
+/* Everything below the desktop layout (phones and small tablets): tighter gaps, so the products stay near the top */
 @media (max-width:51.99rem){
   .hero{padding-top:1rem;padding-bottom:1.25rem}
   h1,.lede{margin-bottom:.75rem}
@@ -142,7 +142,7 @@ input[type=text]:focus,input[type=tel]:focus,input[type=email]:focus,textarea:fo
 .bar a{background:var(--teal-light);color:var(--ink);font-weight:800;text-decoration:none;padding:.75rem 1.1rem;border-radius:.7rem;white-space:nowrap;transition:background-color .2s}
 .bar a:hover{background:#fff}
 
-#thanks{margin-top:1rem;background:var(--sheet);border-radius:1rem;padding:1.75rem 1.25rem;box-shadow:var(--shadow);max-width:40rem}
+#thanks{margin-top:clamp(1.5rem,4vw,3rem);background:var(--sheet);border-radius:1rem;padding:1.75rem 1.25rem;box-shadow:var(--shadow);max-width:40rem}
 #thanks h2{font-size:3rem;margin-bottom:.5rem}
 #thanks .call{margin:1rem 0}
 
@@ -409,7 +409,7 @@ $('form').onsubmit = async (e) => {
   $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
   $('thanks-mail').hidden = !email;
   $('thanks-cart').replaceChildren(...cartRows());
-  $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
+  document.querySelector('header').hidden = true; $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
   $('thanks-h').focus(); scrollTo(0, 0);
 };
 
