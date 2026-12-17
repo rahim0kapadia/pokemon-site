@@ -40,7 +40,7 @@ const fnSrc = readFileSync(join(ROOT, 'functions/api/order.js'), 'utf8');
 const { rateIp, rateEmail } = new Function(fnSrc.slice(fnSrc.indexOf('function rateIp'), fnSrc.indexOf('const hash =')) + '; return { rateIp, rateEmail };')();
 // The buyer confirmation, whole: fixed lines around the server's order lines.
 const BUYER_MAIL = (list) => ['Hi,', '', 'Thanks for your order. This is what we received:', '', ...list, '',
-  'Delivery and payment are in person.', 'Rahim will call you from (650) 484-6374 to confirm before delivery.', '',
+  'Delivery and payment are in person. Pay cash or Zelle after you check everything. Once you pay, all sales are final.', 'Rahim will call you from (650) 484-6374 to confirm before delivery.', '',
   'If you did not place this order, you can ignore this email.'].join('\n');
 
 // ---- helpers ----

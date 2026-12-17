@@ -210,7 +210,7 @@ export async function onRequest({ request, env }) {
           headers: { 'Auto-Submitted': 'auto-generated' },
           // No client text at all here, not even the name: fixed lines and the server's product lines only.
           text: ['Hi,', '', 'Thanks for your order. This is what we received:', '', list, '',
-            'Delivery and payment are in person.', 'Rahim will call you from (650) 484-6374 to confirm before delivery.', '',
+            'Delivery and payment are in person. Pay cash or Zelle after you check everything. Once you pay, all sales are final.', 'Rahim will call you from (650) 484-6374 to confirm before delivery.', '',
             'If you did not place this order, you can ignore this email.'].join('\n'),
         });
       } catch (e) {
