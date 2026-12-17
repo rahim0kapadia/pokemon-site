@@ -52,12 +52,25 @@ async function pick(page, n, qty) {
 const fill = async (page, f) => { for (const [k, v] of Object.entries(f)) await page.locator(`#form [name=${k}]`).fill(v); };
 const cents = (usd) => Math.round(Number(usd.replace(/[$,]/g, '')) * 100);
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// A run that needs stock picks its row by the stock in the snapshot the page is served, never by the row's position.
+const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
+const inStock = (p) => p.items.filter((i) => i.qty > 0);
+const FIRST = inStock(REAL.portfolios.find((p) => p.name === 'Pops min 80%') || { items: [] }); // the rows of the first tab, in order
+// The first row on the first tab, other than `skip`, with `need` or more in stock. With none, `run` stops here and says so.
+function rowWith(need, run, skip = -1) {
+  const n = FIRST.findIndex((i, k) => k !== skip && i.qty >= need);
+  assert.ok(n >= 0, `${run} needs a product with ${need} or more in stock on the 80% tab; the most any product there has is ${Math.max(0, ...FIRST.filter((i, k) => k !== skip).map((i) => i.qty))}`);
+  return n;
+}
 
 // ---- run 1: a full order ----
 const NOTE = 'Text me first please. E2ENOTE';
 let page = await open();
 console.log(`page: ${dev.base}/ at 390 x 844, title "${await page.title()}", rows on the first tab ${await page.locator('.row').count()}`);
-const picks = [await pick(page, 1, 2), await pick(page, 2, 1)];
+const tabsWithRows = [await page.getByRole('tab').count(), await page.locator('.row').count()];
+assert.ok(tabsWithRows[0] >= 2 && tabsWithRows[1] >= 21, `runs 1, 6 and 7 need both lists in stock and run 6 needs 21 products on the first tab; found ${tabsWithRows[0]} tabs and ${tabsWithRows[1]} products`);
+const two = rowWith(2, 'run 1');
+const picks = [await pick(page, two, 2), await pick(page, rowWith(1, 'run 1', two), 1)];
 await page.getByRole('tab').nth(1).click();
 picks.push(await pick(page, 0, 1));
 await fill(page, { name: 'J&J Cards (Mary)', phone: '(555) 010-0142', email: 'mary@buyers.test', note: NOTE });
@@ -118,8 +131,7 @@ console.log(`bad name "visit evil.com": requests sent ${posts.length}, page erro
 // ---- run 4: a quantity changed while the order is being sent: the sent screen shows what was posted, not the new pick ----
 mails.length = 0; posts.length = 0;
 page = await open();
-const n = await page.locator('.row input').evaluateAll((all) => all.findIndex((i) => Number(i.max) > 1)); // the first product with 2 or more in stock
-assert.ok(n >= 0, 'no product on the first tab has 2 or more in stock');
+const n = rowWith(2, 'run 4');
 await pick(page, n, 1);
 await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
 let release;
@@ -240,7 +252,7 @@ console.log('no replaceChildren: ' + old.name + ' picked and sent');
 let typedOrders = [];
 page = await open({ before: (context) => context.route('**/api/order', (route) => { typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
 await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
-const box = page.locator('.row input').nth(await page.locator('.row input').evaluateAll((all) => all.findIndex((i) => Number(i.max) > 1)));
+const box = page.locator('.row input').nth(rowWith(2, 'run 10'));
 const stock = Number(await box.getAttribute('max'));
 const retype = async (keys) => { await box.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Delete'); await page.keyboard.type(keys); };
 // The quantity in the cart, on the tab, in the bar and in the saved picks, and where Send order is on the page.
@@ -277,10 +289,8 @@ console.log('a quantity field at the bottom edge stays above the bar');
 
 // ---- run 11: a list with no products has no tab; the first list with products opens; with none, the phone number ----
 // The daily file can hold rows with quantity 0, which the page leaves out: here each list starts with one.
-const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
 const SNAP = { ...REAL, portfolios: REAL.portfolios.map((p) => ({ ...p, items: [{ ...p.items[0], name: 'Sold out row', qty: 0 }, ...p.items] })) };
 const [P80, P85] = ['Pops min 80%', 'Pops min 85%'].map((name) => SNAP.portfolios.find((p) => p.name === name));
-const inStock = (p) => p.items.filter((i) => i.qty > 0);
 const without = (...empty) => ({ ...SNAP, portfolios: SNAP.portfolios.map((p) => (empty.includes(p.name) ? { ...p, items: [] } : p)) });
 // Serves `snap` as snapshot.json; `saved` is put in the browser tab's saved picks first. Ready once the loaded list has replaced "Loading".
 const openWith = (snap, saved) => open({ wait: '#panel > p:not(#status)', before: async (context) => {
@@ -325,7 +335,9 @@ console.log('both lists empty: no tabs; "' + await page.locator('#panel').innerT
 
 // ---- run 12: after a refresh, saved picks that are gone or above the new stock are named by the order; the rest is kept and sent ----
 const LEFT_OPEN = 'The stock has changed since the page was opened: reload the page to see what is left.';
-const [gone, lower, raised, kept1, twin] = inStock(P80).filter((i) => i.qty >= 2);
+const two80 = inStock(P80).filter((i) => i.qty >= 2);
+assert.ok(two80.length >= 5, `run 12 needs 5 products with 2 or more in stock on the 80% tab; found ${two80.length}, the most any product there has is ${Math.max(0, ...inStock(P80).map((i) => i.qty))}`);
+const [gone, lower, raised, kept1, twin] = two80;
 const HTML_NAME = '<img src=x onerror=alert(1)> & <b>Bold</b>';
 const refreshed = { ...SNAP, portfolios: SNAP.portfolios.map((p) => (p !== P80 ? p : { ...p, items: p.items.filter((i) => i !== gone)
   .map((i) => (i === lower ? { ...i, qty: 1 } : i === raised ? { ...i, qty: i.qty + 5 } : i)).concat({ ...twin, qty: 1 }) })) }; // `twin`: two products, one name
