@@ -405,13 +405,13 @@ $('form').onsubmit = async (e) => {
     $('go').disabled = false; $('go').textContent = 'Send order';
     return fail(x.shown ? 'Your order was not sent. ' + x.shown : 'Your order was not sent. Check your connection and send it again.');
   }
-  clearPicks();
   $('thanks-name').textContent = 'Thank you, ' + name + '.';
   $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
   $('thanks-mail').hidden = !email;
   $('thanks-cart').replaceChildren(...sent);
   document.querySelector('header').hidden = true; $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
   $('thanks-h').focus(); scrollTo(0, 0);
+  clearPicks(); // last: when the cursor leaves a quantity field above, its change event saves the picks again
 };
 
 // Says so when the list fails or takes more than 6 seconds. Once the list is on the page #status is gone and this does nothing.

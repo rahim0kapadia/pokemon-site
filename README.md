@@ -15,7 +15,7 @@ npm ci
 npm test
 ```
 
-`npm test` runs `test/price.test.mjs` (the page's price functions and allow-list, read from `site/index.html`), `test/refresh-snapshot.test.mjs` (the refresh script refuses an empty or broken snapshot and leaves its target unchanged; the target is a temp copy), `test/order.test.mjs` (the function under `wrangler pages dev` with a local D1 and a local SMTP catcher that speaks TLS with a certificate made for the run) and `test/e2e.mjs` (the page in a headless browser at 390 px, one order, both mails printed). No request leaves 127.0.0.1 and no real mail is sent. `openssl` must be on the path.
+`npm test` runs `test/price.test.mjs` (the page's price functions and allow-list, read from `site/index.html`), `test/refresh-snapshot.test.mjs` (the refresh script refuses an empty or broken snapshot and leaves its target unchanged; the target is a temp copy), `test/order.test.mjs` (the function under `wrangler pages dev` with a local D1 and a local SMTP catcher that speaks TLS with a certificate made for the run) and `test/e2e.mjs` (the page in a headless browser at 390 px, two orders, both mails of the first printed). No request leaves 127.0.0.1 and no real mail is sent. `openssl` must be on the path.
 
 Requirements for the end-to-end test: Playwright, which is on purpose not a dependency here. `test/e2e.mjs` loads it from this project if installed, else from the folder in `PLAYWRIGHT_FROM` (default `/home/dev/qa/`). When it is not found, `npm test` prints `e2e: Playwright not found. Set PLAYWRIGHT_FROM to a folder that has it installed.` and exits non-zero: the browser run is never skipped as a pass.
 
