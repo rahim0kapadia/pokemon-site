@@ -325,13 +325,15 @@ console.log('both lists empty: no tabs; "' + await page.locator('#panel').innerT
 
 // ---- run 12: after a refresh, saved picks that are gone or above the new stock are named by the order; the rest is kept and sent ----
 const LEFT_OPEN = 'The stock has changed since the page was opened: reload the page to see what is left.';
-const [gone, lower, raised, kept1] = inStock(P80).filter((i) => i.qty >= 2);
+const [gone, lower, raised, kept1, twin] = inStock(P80).filter((i) => i.qty >= 2);
 const HTML_NAME = '<img src=x onerror=alert(1)> & <b>Bold</b>';
 const refreshed = { ...SNAP, portfolios: SNAP.portfolios.map((p) => (p !== P80 ? p : { ...p, items: p.items.filter((i) => i !== gone)
-  .map((i) => (i === lower ? { ...i, qty: 1 } : i === raised ? { ...i, qty: i.qty + 5 } : i)) })) };
+  .map((i) => (i === lower ? { ...i, qty: 1 } : i === raised ? { ...i, qty: i.qty + 5 } : i)).concat({ ...twin, qty: 1 }) })) }; // `twin`: two products, one name
 mails.length = 0; posts.length = 0;
-page = await openWith(refreshed, [[P80.name, gone.name.trim(), 1], [P80.name, lower.name.trim(), 2], [P80.name, HTML_NAME, 1], [P80.name, raised.name.trim(), 2], [P80.name, kept1.name.trim(), 1]]);
-assert.deepEqual(await changedLine(page), ['No longer in stock: ' + gone.name.trim(), 'Only 1 left: ' + lower.name.trim(), 'No longer in stock: ' + HTML_NAME]);
+page = await openWith(refreshed, [[P80.name, gone.name.trim(), 1], [P80.name, lower.name.trim(), 2], [P80.name, HTML_NAME, 1], [P80.name, raised.name.trim(), 2], [P80.name, kept1.name.trim(), 1], [P80.name, twin.name.trim(), 2]]);
+assert.deepEqual(await changedLine(page), ['No longer in stock: ' + gone.name.trim(), 'Only 1 left: ' + lower.name.trim(), 'No longer in stock: ' + HTML_NAME,
+  'Check your pick: ' + twin.name.trim() + ' (more than one product now has this name)']);
+assert.deepEqual(await page.locator('.row.picked .name').allInnerTexts(), [lower, raised, kept1].map((i) => i.name.trim())); // neither twin is picked
 assert.equal(await page.locator('#changed *:not(span)').count(), 0);
 const kept = await page.locator('#cart li:not(.total) > div').evaluateAll((all) => all.map((d) => d.firstChild.textContent));
 assert.deepEqual(kept, [lower, raised, kept1].map((i) => i.name.trim()));

@@ -290,16 +290,18 @@ const setQty = (it, v) => { it.picked = Math.max(0, Math.min(it.qty, Math.floor(
 // Picks survive a reload in this browser tab: list, product and quantity only, never who is ordering. Storage can be blocked, so each use may fail quietly.
 const savePicks = () => { try { sessionStorage.setItem('picks', JSON.stringify(picked().map(({ portfolio, item }) => [portfolio, item.name, item.picked]))); } catch {} };
 const clearPicks = () => { try { sessionStorage.removeItem('picks'); } catch {} };
-// A saved pick that is gone from the list, or above its stock now, is named in one line by the order.
+// A saved pick that is gone from the list, above its stock now, or now the name of two products is named in one line by the order.
 const loadPicks = () => {
   const changed = [];
   try {
     for (const [list, name, qty] of JSON.parse(sessionStorage.getItem('picks')) || []) {
       const same = portfolios.find((p) => p.name === list)?.items.filter((i) => i.name === name) || [];
-      if (same.length === 1) { // two products with one name: no telling which was picked, so neither is
+      if (same.length === 1) {
         setQty(same[0], qty);
         if (Math.floor(qty) > same[0].qty) changed.push('Only ' + same[0].qty + ' left: ' + name);
-      } else if (!same.length && typeof name === 'string' && qty >= 1) changed.push('No longer in stock: ' + name);
+      } else if (typeof name !== 'string' || !(qty >= 1)) continue;
+      else if (!same.length) changed.push('No longer in stock: ' + name);
+      else changed.push('Check your pick: ' + name + ' (more than one product now has this name)'); // no telling which was picked, so neither is
     }
   } catch {}
   $('changed').replaceChildren(...changed.map((t) => el('span', { textContent: t })));
