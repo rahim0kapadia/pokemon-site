@@ -3,113 +3,174 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Order Pokemon products from Rahim</title>
-<meta name="description" content="Pick the Pokemon products and quantities you want. Rahim calls you to confirm, then delivers and takes payment in person.">
+<title>Sealed Pokemon product for Tampa Bay stores, from Rahim</title>
+<meta name="description" content="Sealed Pokemon product at 80% or 85% of market, for card and game stores in St. Pete and around Tampa Bay. Rahim calls to confirm, delivers in person and takes payment on delivery.">
+<meta name="theme-color" content="#eef2ef">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b6e69'/%3E%3Cpath d='M9 23V9h7.5a4.5 4.5 0 0 1 0 9H9m7-0 5 5' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
 <style>
 :root{
-  --ink:#14213d; --paper:#eef2f9; --sheet:#fff; --line:#d3dbe8;
-  --volt:#ffcb05; --volt-soft:#fff6cc; --red:#c62b0a; --muted:#51607a;
-  --display:"Bricolage Grotesque",system-ui,sans-serif;
-  --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --ink:#132a28; --paper:#eef2ef; --sheet:#fff; --line:#d3ddd8; --muted:#4e625e;
+  --teal:#0b6e69; --teal-soft:#e1f0ec; --teal-light:#8fd6cc; --red:#b3261e;
+  --font:"Archivo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --shadow:0 1px 2px rgba(19,42,40,.08),0 8px 24px -12px rgba(19,42,40,.28);
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 var(--body);padding-bottom:5.5rem}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--font);padding-bottom:6rem;-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
-.wrap{max-width:46rem;margin:0 auto;padding:0 1rem}
-:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.wrap{max-width:72rem;margin:0 auto;padding:0 1.25rem}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+a{color:var(--teal);font-weight:600}
+h1,h2,.price,.tab .t{font-stretch:72%;font-weight:800;letter-spacing:-.01em;word-spacing:.08em;text-wrap:balance}
+button{-webkit-tap-highlight-color:transparent}
 
-header{background:var(--ink);color:#fff;padding:1.75rem 0 3.25rem}
-h1{font:800 clamp(2rem,9vw,3.4rem)/.95 var(--display);margin:0 0 .9rem;letter-spacing:-.02em}
-header p{margin:0;max-width:34rem;color:#dbe3f2}
-header strong{color:var(--volt);white-space:nowrap}
-
-.tabs{display:flex;gap:.4rem;margin-top:-2.4rem;position:sticky;top:0;z-index:5;padding-top:.4rem;background:linear-gradient(var(--ink) 2.75rem,transparent 0)}
-.tab{flex:1;min-height:3rem;padding:.5rem .6rem;border:0;border-radius:.7rem .7rem 0 0;background:#314061;color:#fff;font:500 1rem/1.15 var(--display);cursor:pointer}
-.tab[aria-selected=true]{background:var(--sheet);color:var(--ink);font-weight:800}
-.tab .n{display:inline-block;min-width:1.5rem;margin-left:.3rem;padding:.05rem .4rem;border-radius:1rem;background:var(--volt);color:var(--ink);font-size:.8rem;font-weight:800}
-
-.sheet{background:var(--sheet);border-radius:0 0 .7rem .7rem;padding:.25rem 0}
-.asof{margin:.6rem 1rem;color:var(--muted);font-size:.875rem}
-.empty{padding:2.5rem 1rem;text-align:center;color:var(--muted)}
-ul{list-style:none;margin:0;padding:0}
-.row{display:grid;grid-template-columns:3.5rem 1fr auto;gap:.75rem;align-items:center;padding:.7rem 1rem;border-top:1px solid var(--line);border-left:.35rem solid transparent}
-.row.picked{background:var(--volt-soft);border-left-color:var(--volt)}
-.thumb{width:3.5rem;height:3.5rem;border-radius:.4rem;background:var(--paper);object-fit:contain}
-.name{font-weight:600;overflow-wrap:anywhere}
-.meta{color:var(--muted);font-size:.875rem}
-.mkt{display:flex;flex-wrap:wrap;gap:0 .75rem}
-.mkt span{white-space:nowrap}
-.price{margin-top:.15rem;color:var(--ink);font:800 1.2rem/1.2 var(--display)}
-.price small{color:var(--muted);font:400 .875rem var(--body);white-space:nowrap}
-.step{display:flex;align-items:center}
-.step button{width:2.75rem;height:2.75rem;border:1.5px solid var(--ink);background:var(--sheet);color:var(--ink);font:800 1.3rem/1 var(--display);cursor:pointer}
-.step button:first-child{border-radius:.6rem 0 0 .6rem}
-.step button:last-child{border-radius:0 .6rem .6rem 0}
-.step button:disabled{opacity:.3;cursor:default}
-.step input{width:2.9rem;height:2.75rem;border:1.5px solid var(--ink);border-width:1.5px 0;border-radius:0;text-align:center;font:600 1rem var(--body);color:var(--ink);background:var(--sheet);-moz-appearance:textfield}
-.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none}
-
-#order{margin-top:1.5rem;background:var(--sheet);border-radius:.7rem;padding:1.25rem 1rem 1.5rem}
-h2{font:800 1.6rem/1.1 var(--display);margin:0 0 .75rem}
-.cart li{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0;border-bottom:1px dashed var(--line)}
-.cart .q{font-weight:700;white-space:nowrap}
-.cart small{display:block;color:var(--muted)}
-.cart-empty{color:var(--muted);margin:0 0 1rem}
-form{display:grid;gap:.9rem;margin-top:1.25rem}
-label{display:block;font-weight:600}
-label input,label textarea{display:block;margin-top:.3rem}
-label span{font-weight:400;color:var(--muted)}
-input[type=text],input[type=tel],input[type=email],textarea{font:inherit;color:inherit;padding:.7rem .75rem;border:1.5px solid var(--ink);border-radius:.6rem;background:var(--sheet);width:100%}
-.call{margin:0;padding:.8rem .9rem;border-left:.35rem solid var(--volt);background:var(--volt-soft);border-radius:0 .6rem .6rem 0}
-.go{min-height:3.25rem;border:0;border-radius:.7rem;background:var(--volt);color:var(--ink);font:800 1.15rem var(--display);cursor:pointer}
-.go:disabled{background:var(--line);color:var(--muted);cursor:default}
-.err{margin:0;color:var(--red);font-weight:600}
-.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-
-.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--ink);color:#fff;padding:.7rem 0}
-.bar .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.bar a{background:var(--volt);color:var(--ink);font:800 1rem var(--display);text-decoration:none;padding:.7rem 1rem;border-radius:.6rem;white-space:nowrap}
-
-#thanks{background:var(--sheet);border-radius:.7rem;padding:1.5rem 1rem;margin-top:1.5rem}
-#thanks h2{font-size:2.2rem}
-#thanks .call{margin:1rem 0}
-@media (max-width:30rem){
-  .row{grid-template-columns:3.5rem 1fr;row-gap:.5rem}
-  .row .step{grid-column:2;justify-self:end}
+/* Hero: what is for sale, from whom, and how it reaches the store */
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;padding-top:1.5rem;padding-bottom:2.25rem}
+h1{font-size:clamp(2.4rem,10vw,4.6rem);line-height:.92;margin:0 0 1rem;max-width:16ch}
+.lede{margin:0 0 1.25rem;max-width:36rem;font-size:1.075rem;color:var(--ink)}
+.facts{list-style:none;margin:0;padding:0;display:grid;gap:.5rem;max-width:36rem}
+.facts li{padding-left:1.1rem;position:relative;color:var(--muted)}
+.facts li::before{content:"";position:absolute;left:0;top:.6em;width:.45rem;height:.45rem;border-radius:2px;background:var(--teal)}
+.facts b{color:var(--ink)}
+.shelf{display:flex;padding-left:.6rem;min-height:5.5rem}
+header{overflow-x:clip}
+.shelf img{flex:0 1 5.5rem;min-width:0;width:5.5rem;aspect-ratio:1;object-fit:contain;background:var(--sheet);border-radius:.6rem;padding:.3rem;margin-left:-.6rem;box-shadow:var(--shadow);rotate:-3deg}
+.shelf img:nth-child(even){rotate:4deg;translate:0 .5rem}
+@media (min-width:52rem){
+  .hero{grid-template-columns:1fr minmax(0,27rem);align-items:center;padding-top:3.5rem;padding-bottom:3.5rem}
+  .shelf{order:2;flex-wrap:wrap;justify-content:center;padding:0 0 0 2rem;min-height:0}
+  .shelf img{flex:0 0 10rem;width:10rem;margin:-1.25rem 0 0 -2rem}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+/* Price lists */
+.lists-h{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:.25rem 1rem;border-top:2px solid var(--ink);padding-top:1rem}
+h2{font-size:2rem;line-height:1;margin:0}
+.lists-h p{margin:0;color:var(--muted);font-size:.9rem;max-width:34rem}
+.tabs{display:flex;gap:.5rem;position:sticky;top:0;z-index:5;margin:1rem -1.25rem 0;padding:.6rem 1.25rem;background:var(--paper)}
+.tab{flex:1;max-width:16rem;display:grid;justify-items:start;gap:.1rem;min-height:3.5rem;padding:.55rem .9rem;border:1.5px solid var(--line);border-radius:.8rem;background:transparent;color:var(--ink);font-family:var(--font);text-align:left;cursor:pointer;position:relative;transition:border-color .2s,background-color .2s}
+.tab:hover{border-color:var(--ink)}
+.tab .t{font-size:1.3rem;line-height:1}
+.tab .c{font-size:.8rem;color:var(--muted)}
+.tab[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.tab[aria-selected=true] .c{color:#c9d6d2}
+.tab .n{position:absolute;top:-.45rem;right:-.35rem;min-width:1.5rem;padding:.1rem .4rem;border-radius:.5rem;background:var(--teal);color:#fff;font-size:.8rem;font-weight:700;text-align:center;box-shadow:0 0 0 2px var(--paper)}
+
+.sheet{padding-top:.25rem}
+.asof{margin:.25rem 0 1rem;color:var(--muted);font-size:.8rem}
+.empty{padding:3rem 1rem;text-align:center;color:var(--muted);background:var(--sheet);border-radius:1rem}
+ul{list-style:none;margin:0;padding:0}
+.grid{display:grid;gap:.75rem}
+.row{display:grid;grid-template-columns:6.25rem 1fr;grid-template-areas:"img info" "img step";gap:.75rem 1rem;align-items:start;padding:1rem;background:var(--sheet);border-radius:1rem;box-shadow:var(--shadow);outline:2px solid transparent;outline-offset:-2px;transition:outline-color .2s,background-color .2s}
+.row.picked{outline-color:var(--teal);background:var(--teal-soft)}
+.thumb{grid-area:img;width:100%;aspect-ratio:1;border-radius:.6rem;background:var(--sheet);object-fit:contain}
+div.thumb{background:var(--paper)}
+.info{grid-area:info;min-width:0}
+.name{font-weight:650;line-height:1.25;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:.85rem;margin-top:.15rem}
+.stock{display:inline-block;margin-top:.5rem;padding:.05rem .45rem;border:1.5px solid var(--ink);border-radius:.35rem;font-size:.8rem;font-weight:650}
+.price{margin-top:.55rem;font-size:1.65rem;line-height:1;font-variant-numeric:tabular-nums}
+.price small{display:block;margin-top:.3rem;color:var(--muted);font:400 .85rem/1.3 var(--font);font-stretch:100%;letter-spacing:0}
+.mkt{font-size:.78rem;font-variant-numeric:tabular-nums}
+.step{grid-area:step;display:grid;grid-template-columns:2.9rem minmax(2.5rem,1fr) 2.9rem;align-self:end;max-width:12rem}
+.step button{height:2.9rem;border:1.5px solid var(--ink);background:var(--sheet);color:var(--ink);font:700 1.35rem/1 var(--font);cursor:pointer;transition:background-color .15s,transform .1s}
+.step button:hover:not(:disabled){background:var(--ink);color:#fff}
+.step button:active:not(:disabled){transform:translateY(1px)}
+.step button:first-child{border-radius:.7rem 0 0 .7rem}
+.step button:last-child{border-radius:0 .7rem .7rem 0}
+.step button:disabled{opacity:.3;cursor:default}
+.step input{width:100%;height:2.9rem;border:1.5px solid var(--ink);border-width:1.5px 0;border-radius:0;text-align:center;font:700 1.05rem var(--font);color:var(--ink);background:var(--sheet);font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none}
+@media (min-width:40rem){
+  .grid{grid-template-columns:repeat(auto-fill,minmax(14.5rem,1fr));gap:1rem}
+  .row{grid-template-columns:1fr;grid-template-areas:"img" "info" "step";grid-template-rows:auto 1fr auto;padding:.75rem .75rem 1rem}
+  .thumb{aspect-ratio:5/4;padding:.5rem}
+  .info,.step{padding:0 .25rem}
+  .step{max-width:none}
+}
+
+/* Order */
+#order{margin-top:3rem;padding-top:1rem;border-top:2px solid var(--ink);display:grid;gap:1.5rem;scroll-margin-top:1rem}
+.cart li{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
+.cart .q{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.cart small{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+.cart-empty{color:var(--muted);margin:.75rem 0 0}
+.cart{margin-top:.75rem}
+form{display:grid;gap:1rem;background:var(--sheet);padding:1.25rem;border-radius:1rem;box-shadow:var(--shadow)}
+label{display:block;font-weight:650}
+label input,label textarea{display:block;margin-top:.35rem}
+label span{font-weight:400;color:var(--muted)}
+input[type=text],input[type=tel],input[type=email],textarea{font:inherit;color:inherit;padding:.75rem .8rem;border:1.5px solid var(--line);border-radius:.6rem;background:var(--sheet);width:100%;transition:border-color .2s}
+input[type=text]:hover,input[type=tel]:hover,input[type=email]:hover,textarea:hover{border-color:var(--muted)}
+input[type=text]:focus,input[type=tel]:focus,input[type=email]:focus,textarea:focus{border-color:var(--teal)}
+.call{margin:0;padding:.85rem 1rem;background:var(--teal-soft);border-radius:.6rem;color:var(--ink)}
+.go{min-height:3.4rem;border:0;border-radius:.8rem;background:var(--teal);color:#fff;font:800 1.25rem var(--font);font-stretch:85%;cursor:pointer;transition:background-color .2s,transform .1s}
+.go:hover:not(:disabled){background:var(--ink)}
+.go:active:not(:disabled){transform:translateY(1px)}
+.go:disabled{background:var(--line);color:var(--muted);cursor:default}
+.err{margin:0;padding:.75rem 1rem;border-left:4px solid var(--red);background:#fbeceb;color:var(--red);font-weight:600;border-radius:0 .5rem .5rem 0}
+.nw{white-space:nowrap}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+@media (min-width:52rem){
+  #order{grid-template-columns:1fr minmax(0,28rem);align-items:start;gap:3rem}
+}
+
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:.75rem 0 calc(.75rem + env(safe-area-inset-bottom));background:var(--ink);color:#fff}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;font-weight:600}
+.bar a{background:var(--teal-light);color:var(--ink);font-weight:800;text-decoration:none;padding:.75rem 1.1rem;border-radius:.7rem;white-space:nowrap;transition:background-color .2s}
+.bar a:hover{background:#fff}
+
+#thanks{margin-top:1rem;background:var(--sheet);border-radius:1rem;padding:1.75rem 1.25rem;box-shadow:var(--shadow);max-width:40rem}
+#thanks h2{font-size:3rem;margin-bottom:.5rem}
+#thanks .call{margin:1rem 0}
+
+footer{margin-top:3.5rem;padding:1.5rem 0;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+footer p{margin:0}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <div class="wrap">
-    <h1>Order Pokemon products from Rahim</h1>
-    <p>Pick the products and quantities you want. Rahim calls you from <strong>(650) 484-6374</strong> to confirm, then delivers and takes payment in person.</p>
+  <div class="wrap hero">
+    <div class="shelf" id="shelf" aria-hidden="true"></div>
+    <div>
+      <h1>Sealed Pokemon product for Tampa Bay stores</h1>
+      <p class="lede">Wholesale prices, set at 80% or 85% of market. Pick quantities below and send the order. Rahim calls you to confirm, then brings it to your store.</p>
+      <ul class="facts">
+        <li><b>Delivered in person</b> in St. Pete and around Tampa Bay.</li>
+        <li><b>Pay on delivery.</b> Nothing is charged online.</li>
+        <li><b>Questions?</b> Call Rahim at <a href="tel:+16504846374">(650) 484-6374</a>.</li>
+      </ul>
+    </div>
   </div>
 </header>
 
 <main class="wrap">
   <div id="shop">
-    <div class="tabs" role="tablist" aria-label="Portfolios" id="tabs"></div>
+    <div class="lists-h">
+      <h2>In stock now</h2>
+      <p>Two price lists. Each price is 80% or 85% of the average market price on Collectr and TCGplayer.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Price lists" id="tabs"></div>
     <div class="sheet" role="tabpanel" id="panel">
       <p class="empty" id="status">Loading the product list…</p>
     </div>
 
     <section id="order" aria-labelledby="order-h">
-      <h2 id="order-h">Your order</h2>
-      <p class="cart-empty" id="cart-empty">Nothing picked yet. Use the + buttons above.</p>
-      <ul class="cart" id="cart"></ul>
+      <div>
+        <h2 id="order-h">Your order</h2>
+        <p class="cart-empty" id="cart-empty">Nothing picked yet. Use the + buttons on the products above.</p>
+        <ul class="cart" id="cart"></ul>
+      </div>
       <form id="form" novalidate>
-        <label>Name <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
+        <label>Name or store name <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
         <label>Phone number <input type="tel" name="phone" autocomplete="tel" inputmode="tel" required maxlength="25"></label>
         <label>Email <span>(optional, for a confirmation of your order)</span> <input type="email" name="email" autocomplete="email" inputmode="email" maxlength="120"></label>
         <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-        <label>Note <span>(optional)</span> <textarea name="note" rows="3" maxlength="500"></textarea></label>
-        <p class="call">Rahim will call you from (650) 484-6374 to confirm your order before delivery. Delivery and payment are in person.</p>
+        <label>Note <span>(optional, such as a good time to call)</span> <textarea name="note" rows="3" maxlength="500"></textarea></label>
+        <p class="call">Rahim will call you from <span class="nw">(650) 484-6374</span> to confirm your order before delivery. Delivery and payment are in person.</p>
         <p class="err" id="err" role="alert" hidden></p>
         <button class="go" id="go" type="submit">Send order</button>
       </form>
@@ -120,10 +181,14 @@ input[type=text],input[type=tel],input[type=email],textarea{font:inherit;color:i
     <h2 id="thanks-h" tabindex="-1">Order sent</h2>
     <p id="thanks-name"></p>
     <p id="thanks-mail" hidden></p>
-    <p class="call">Rahim will call you from (650) 484-6374 to confirm your order before delivery. Delivery and payment are in person.</p>
+    <p class="call">Rahim will call you from <span class="nw">(650) 484-6374</span> to confirm your order before delivery. Delivery and payment are in person.</p>
     <ul class="cart" id="thanks-cart"></ul>
   </section>
 </main>
+
+<footer>
+  <div class="wrap"><p>Sealed Pokemon product from Rahim, delivered in St. Pete and around Tampa Bay. Call <a href="tel:+16504846374">(650) 484-6374</a>. Not affiliated with Nintendo, The Pokemon Company or TCGplayer.</p></div>
+</footer>
 
 <div class="bar" id="bar" hidden>
   <div class="wrap"><span id="bar-text"></span><a href="#order">Review order</a></div>
@@ -180,7 +245,9 @@ const picked = () => portfolios.flatMap((p) => p.items.filter((i) => i.picked > 
 function renderTabs() {
   $('tabs').replaceChildren(...portfolios.map((p, i) => {
     const count = p.items.reduce((s, it) => s + it.picked, 0);
-    const b = el('button', { className: 'tab', type: 'button', role: 'tab' }, p.label);
+    const b = el('button', { className: 'tab', type: 'button', role: 'tab' },
+      el('span', { className: 't', textContent: p.label + ' of market' }),
+      el('span', { className: 'c', textContent: p.items.length + (p.items.length === 1 ? ' product' : ' products') }));
     b.setAttribute('aria-selected', i === active);
     b.setAttribute('aria-controls', 'panel');
     if (count) b.append(el('span', { className: 'n', textContent: count, title: count + ' picked' }));
@@ -195,19 +262,19 @@ function renderPanel() {
     $('panel').replaceChildren(el('p', { className: 'empty', textContent: 'The product list is not here yet.' }));
     return;
   }
-  const list = el('ul');
+  const list = el('ul', { className: 'grid' });
   p.items.forEach((it) => {
     const img = it.image
       ? el('img', { className: 'thumb', src: it.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
       : el('div', { className: 'thumb' });
     if (it.image) img.onerror = () => img.replaceWith(el('div', { className: 'thumb' }));
-    const meta = el('div', { className: 'meta' }, 'Rahim has ' + it.qty);
-    if (it.set) meta.prepend(it.set + ', ');
-    const info = el('div', {}, el('div', { className: 'name', textContent: it.name }), meta);
+    const info = el('div', { className: 'info' }, el('div', { className: 'name', textContent: it.name }));
+    if (it.set) info.append(el('div', { className: 'meta', textContent: it.set }));
     if (SHOW_PRICE) info.append(
-      el('div', { className: 'meta mkt' }, el('span', { textContent: 'Collectr ' + money(num(it.market)) }),
-        el('span', { textContent: 'TCGplayer ' + money(num(it.tcg)) }), el('span', { textContent: 'Average ' + money(it.average) })),
-      el('div', { className: 'price' }, each(it.price), ' ', el('small', { textContent: p.label + ' of average' })));
+      el('div', { className: 'price' }, each(it.price),
+        el('small', { textContent: it.average == null ? 'No market price yet' : p.label + ' of the ' + money(it.average) + ' average market' })),
+      el('div', { className: 'meta mkt', textContent: 'Collectr ' + money(num(it.market)) + ', TCGplayer ' + money(num(it.tcg)) }));
+    info.append(el('div', { className: 'stock', textContent: it.qty + ' in stock' }));
 
     const input = el('input', { type: 'number', min: 0, max: it.qty, value: it.picked, inputMode: 'numeric' });
     input.setAttribute('aria-label', 'Quantity of ' + it.name);
@@ -302,6 +369,9 @@ fetch('snapshot.json', { cache: 'no-cache' })
       return { ...want, items };
     });
     renderTabs(); renderPanel(); renderCart();
+    // The hero shows the first few products in stock, from the same list.
+    $('shelf').replaceChildren(...portfolios.flatMap((p) => p.items).filter((i) => i.image).slice(0, 5)
+      .map((i) => el('img', { src: i.image, alt: '', referrerPolicy: 'no-referrer', onerror() { this.remove(); } })));
   })
   .catch(() => { $('status').textContent = 'The product list did not load. Reload the page.'; });
 </script>
