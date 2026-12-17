@@ -7,4 +7,4 @@ compatibility_date = "2026-12-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "pokemon-store-rate"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "81fea62c-767d-4f06-b56f-70e6be49dea5"

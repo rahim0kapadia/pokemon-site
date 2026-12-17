@@ -18,6 +18,7 @@ const run = (text) => {
   writeFileSync(source, text);
   return spawnSync(process.execPath, [script, source], { env: { ...process.env, SNAPSHOT_TO: target }, encoding: 'utf8' });
 };
+const row = { name: 'made up', qty: 1, market: 1, tcg: null };
 try {
   for (const [what, text, says] of [
     ['empty: portfolios with no items', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [] }, { name: 'Pops min 85%', items: [] }] }), 'has 0 product rows'],
@@ -26,6 +27,13 @@ try {
     ['portfolios not a list', JSON.stringify({ portfolios: { items: [1] } }), 'has no portfolios list'],
     ['not JSON', '<html>502 Bad Gateway</html>', 'is not valid JSON'],
     ['an empty file', '', 'is not valid JSON'],
+    ['a row that is not a product', JSON.stringify({ portfolios: [{ name: 'x', items: [1] }] }), 'portfolio 1, item 1 is not an object'],
+    ['a qty that is a string', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [{ ...row, qty: '2' }] }] }), 'item 1 has a qty that is not a whole number'],
+    ['a negative market', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [row, { ...row, market: -1 }] }] }), 'item 2 has a market that is not a number'],
+    ['a tcg left out', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [{ name: 'made up', qty: 1, market: 1 }] }] }), 'item 1 has a tcg that is not a number'],
+    ['an item with no name', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [{ ...row, name: ' ' }] }] }), 'item 1 has no name'],
+    ['a portfolio with no name', JSON.stringify({ portfolios: [{ items: [row] }] }), 'portfolio 1 has no name'],
+    ['only other portfolio names', JSON.stringify({ portfolios: [{ name: 'Personal collection', items: [row] }] }), 'has no portfolio named Pops min 80% or Pops min 85%'],
   ]) {
     const r = run(text);
     assert.strictEqual(r.status, 1, what + ': exit ' + r.status);
@@ -33,10 +41,14 @@ try {
     assert.strictEqual(readFileSync(target, 'utf8'), before, what + ': the target changed');
   }
   // and a good snapshot still goes through, to the temp target
-  const good = run(JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [{ name: 'made up', market: 1 }] }] }));
+  const good = run(JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [row, { ...row, qty: 0, market: null }] }, { name: 'Another list', items: [] }] }));
   assert.strictEqual(good.status, 0, good.stderr);
   assert.strictEqual(readFileSync(target, 'utf8'), readFileSync(source, 'utf8'));
+  // and the real snapshot of this repo passes the same check
+  const realRun = spawnSync(process.execPath, [script, real], { env: { ...process.env, SNAPSHOT_TO: target }, encoding: 'utf8' });
+  assert.strictEqual(realRun.status, 0, realRun.stderr);
+  assert.strictEqual(readFileSync(target, 'utf8'), before);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
-console.log('refresh-snapshot.test.mjs: all assertions passed (6 bad snapshots refused with the target unchanged, 1 good one copied)');
+console.log('refresh-snapshot.test.mjs: all assertions passed (13 bad snapshots refused with the target unchanged, 1 good one and the real one copied)');

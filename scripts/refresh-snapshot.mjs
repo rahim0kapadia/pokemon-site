@@ -2,7 +2,8 @@
 // Copies a new snapshot to site/snapshot.json (the one copy the page fetches and the function imports).
 // Source: the argument, else SNAPSHOT_FROM, else the default below. site/index.html is edited by hand, not produced here.
 // Target: site/snapshot.json, or SNAPSHOT_TO (used by the test, which must not touch the real file).
-// The source is read and checked first: a file that is not JSON or holds no product rows is refused and the target is left as it was.
+// The source is read and checked first: a file that is not JSON, holds no product rows, holds a row that is not a product
+// (name, whole qty, market and tcg a price or null) or holds neither of the page's two lists is refused and the target is left as it was.
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 
 const refuse = (why) => { console.error(`refresh-snapshot: ${why}; site/snapshot.json was not changed`); process.exit(1); };
@@ -12,7 +13,28 @@ if (!existsSync(from)) refuse(`no snapshot file at ${from} (give a path as the a
 let data;
 try { data = JSON.parse(readFileSync(from, 'utf8')); } catch { refuse(`${from} is not valid JSON`); }
 if (!data || !Array.isArray(data.portfolios)) refuse(`${from} has no portfolios list`);
-const rows = data.portfolios.reduce((n, p) => n + (p && Array.isArray(p.items) ? p.items.length : 0), 0);
+// Every row is checked before the write and the first fault is named. PAGE_LISTS: the two portfolio names the page
+// (site/index.html PORTFOLIOS) and the function (functions/api/order.js TABS) read; change all three together.
+const PAGE_LISTS = ['Pops min 80%', 'Pops min 85%'];
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const isName = (x) => typeof x === 'string' && x.trim() !== '';
+const isPrice = (x) => x === null || (typeof x === 'number' && Number.isFinite(x) && x >= 0);
+let rows = 0;
+data.portfolios.forEach((p, i) => {
+  const at = `${from}: portfolio ${i + 1}`;
+  if (!isObj(p)) refuse(`${at} is not an object`);
+  if (!isName(p.name)) refuse(`${at} has no name`);
+  if (!Array.isArray(p.items)) refuse(`${at} has no items list`);
+  p.items.forEach((it, j) => {
+    const row = `${at}, item ${j + 1}`;
+    if (!isObj(it)) refuse(`${row} is not an object`);
+    if (!isName(it.name)) refuse(`${row} has no name`);
+    if (!Number.isInteger(it.qty) || it.qty < 0) refuse(`${row} has a qty that is not a whole number of 0 or more`);
+    for (const k of ['market', 'tcg']) if (!isPrice(it[k])) refuse(`${row} has a ${k} that is not a number of 0 or more, or null`);
+    rows += 1;
+  });
+});
 if (rows === 0) refuse(`${from} has 0 product rows`);
+if (!data.portfolios.some((p) => PAGE_LISTS.includes(p.name))) refuse(`${from} has no portfolio named ${PAGE_LISTS.join(' or ')}`);
 copyFileSync(from, to);
 console.log(`refresh-snapshot: OK, site/snapshot.json copied from ${from}, snapshot rows ${rows}`);
