@@ -397,6 +397,7 @@ $('form').onsubmit = async (e) => {
 
   const items = rows.map(({ portfolio, label, item }) => ({ tab: label, portfolio, name: item.name, qty: item.picked, priceEach: SHOW_PRICE ? item.price : null }));
   const order = { name, phone, email, note, website: f.website.value, items };
+  const sent = cartRows(); // what Order sent shows: the picks in this order, also when they change while it is sending
   $('go').disabled = true; $('go').textContent = 'Sending…';
   try {
     await sendOrder(order);
@@ -408,7 +409,7 @@ $('form').onsubmit = async (e) => {
   $('thanks-name').textContent = 'Thank you, ' + name + '.';
   $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
   $('thanks-mail').hidden = !email;
-  $('thanks-cart').replaceChildren(...cartRows());
+  $('thanks-cart').replaceChildren(...sent);
   document.querySelector('header').hidden = true; $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
   $('thanks-h').focus(); scrollTo(0, 0);
 };

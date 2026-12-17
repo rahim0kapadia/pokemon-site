@@ -108,6 +108,31 @@ assert.equal(posts.length, 0);
 assert.equal(mails.length, 0);
 console.log(`bad name "visit evil.com": requests sent ${posts.length}, page error line: ${local}`);
 
+// ---- run 4: a quantity changed while the order is being sent: the sent screen shows what was posted, not the new pick ----
+mails.length = 0; posts.length = 0;
+page = await open();
+const n = await page.locator('.row input').evaluateAll((all) => all.findIndex((i) => Number(i.max) > 1)); // the first product with 2 or more in stock
+assert.ok(n >= 0, 'no product on the first tab has 2 or more in stock');
+await pick(page, n, 1);
+await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+let release;
+const held = new Promise((ok) => { release = ok; });
+await page.route('**/api/order', async (route) => { await held; await route.continue(); });
+const request = page.waitForRequest('**/api/order');
+await page.locator('#go').click();
+const { items } = (await request).postDataJSON();
+const changed = await pick(page, n, 1);
+assert.deepEqual([items.length, items[0].qty, changed.qty, await page.locator('#thanks').isVisible()], [1, 1, 2, false]);
+release();
+await page.locator('#thanks').waitFor({ state: 'visible' });
+const paid = usd(Math.round(items[0].priceEach * 100) * items[0].qty);
+assert.deepEqual(await page.locator('#thanks-cart .q').allInnerTexts(), [`× ${items[0].qty}\n${paid}`]);
+const sentTotal = (await page.locator('#thanks-cart .total').innerText()).split('\n')[0];
+assert.equal(sentTotal, 'Total if you keep everything: ' + paid);
+assert.equal(mails.length, 1); // no buyer email given: the owner's mail only
+assert.ok(mails[0].body.includes(`${changed.name} x ${items[0].qty}: ${changed.each} each = ${paid}`), mails[0].body);
+console.log(`\nquantity changed to ${changed.qty} while sending: posted ${items[0].qty}, sent screen x ${items[0].qty}, "${sentTotal}"`);
+
 console.log('\nrequests to other hosts, all aborted: ' + ([...aborted].join(', ') || 'none'));
 console.log('screenshots: ' + (process.env.E2E_SHOTS ? join(SHOTS, 'e2e-thanks.png') + ', ' + join(SHOTS, 'e2e-error.png') : 'not kept (set E2E_SHOTS to a folder to keep them)'));
 await browser.close();
