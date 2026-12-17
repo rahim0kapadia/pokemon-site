@@ -20,19 +20,25 @@ const dev = await startDev();
 const browser = await chromium.launch();
 const aborted = new Set();
 const posts = [];
-async function open() {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+// broken: the page arrives with a script that does not parse. before: runs on the context ahead of the page. The rest goes to newContext.
+async function open({ broken = false, before, ...options } = {}) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...options });
   await context.route('**/*', (route) => {
     const u = new URL(route.request().url());
     if (u.hostname === '127.0.0.1') return route.continue();
     aborted.add(u.hostname);
     return route.abort();
   });
+  if (broken) await context.route(dev.base + '/', async (route) => {
+    const response = await route.fetch();
+    return route.fulfill({ response, body: (await response.text()).replace('<script>', '<script>@ ') });
+  });
+  await before?.(context);
   const page = await context.newPage();
-  page.on('pageerror', (e) => { throw e; });
+  if (!broken) page.on('pageerror', (e) => { throw e; });
   page.on('response', async (r) => { if (new URL(r.url()).pathname === '/api/order') posts.push({ method: r.request().method(), status: r.status(), answer: await r.text() }); });
   await page.goto(dev.base + '/', { waitUntil: 'load' });
-  await page.locator('.row').first().waitFor();
+  if (!broken) await page.locator('.row').first().waitFor();
   return page;
 }
 // Picks `qty` of row `n` on the open tab and returns what the page shows for it.
@@ -132,6 +138,141 @@ assert.equal(sentTotal, 'Total if you keep everything: ' + paid);
 assert.equal(mails.length, 1); // no buyer email given: the owner's mail only
 assert.ok(mails[0].body.includes(`${changed.name} x ${items[0].qty}: ${changed.each} each = ${paid}`), mails[0].body);
 console.log(`\nquantity changed to ${changed.qty} while sending: posted ${items[0].qty}, sent screen x ${items[0].qty}, "${sentTotal}"`);
+
+// ---- run 5: a refused field: the reason stands under the field, and both stay in view when the keyboard leaves 400 px ----
+posts.length = 0;
+page = await open();
+await pick(page, 0, 1);
+const good = { name: 'J&J Cards', phone: '555 010 0142', email: 'mary@buyers.test' };
+await fill(page, good);
+for (const [key, label, value, words] of [
+  ['name', 'Name', 'Cards @ Tampa', 'Please leave out the @ sign.'],
+  ['name', 'Name', 'St.Pete Cards', 'Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.'],
+  ['name', 'Name', '*Cards* _Tampa_ 🔥', 'Please leave out * _ 🔥 from your name.'],
+  ['name', 'Name', 'Cards\u200b Tampa', 'It has a character that cannot be seen. Please delete it all and type it again.'],
+  ['name', 'Name', '   ', 'Please enter your name or store name.'],
+  ['phone', 'Phone', '010-0142', 'Please enter the whole number with area code, at least 10 digits. This one has 7.'],
+  ['email', 'Email', 'mary@buyers', 'It needs a full ending, such as .com. Please correct it, or leave the email empty.'],
+]) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const field = page.locator(`#form [name=${key}]`);
+  await field.fill(value);
+  await page.locator('#go').click();
+  await page.locator('#err').waitFor({ state: 'visible' });
+  const note = page.locator(`#form label:has([name=${key}]) + .err`);
+  assert.equal(await note.count(), 1, `no message directly under the ${key} field for ${JSON.stringify(value)}`);
+  assert.deepEqual([await note.innerText(), await page.locator('#err').innerText()], [words, `${label}: ${words}`]);
+  const state = () => field.evaluate((e) => [e === document.activeElement, e.getAttribute('aria-invalid'), e.getAttribute('aria-describedby')]);
+  assert.deepEqual(await state(), [true, 'true', await note.getAttribute('id')]);
+  await page.setViewportSize({ width: 390, height: 400 });
+  const places = () => field.evaluate((e) => [innerHeight, e.closest('label').getBoundingClientRect().top, e.closest('label').nextElementSibling.getBoundingClientRect().bottom].map(Math.round));
+  await page.waitForFunction((k) => {
+    const l = document.querySelector(`#form [name=${k}]`).closest('label');
+    return innerHeight === 400 && l.getBoundingClientRect().top >= 0 && l.nextElementSibling.getBoundingClientRect().bottom <= 400;
+  }, key, { timeout: 5000 }).catch(async () => assert.fail(`${key}: not in view; window, label top, message bottom: ${await places()}`));
+  await field.fill(good[key]);
+  assert.deepEqual([await note.isVisible(), ...(await state()).slice(1)], [false, null, null]);
+  console.log(`refused ${key} ${JSON.stringify(value)}: "${words}"`);
+}
+assert.equal(posts.length, 0);
+
+// ---- run 6: a tab change from far down the list shows the other list from its top; near the top nothing moves ----
+page = await open();
+const listAt = () => page.evaluate(() => {
+  const at = (s) => document.querySelector(s).getBoundingClientRect();
+  return { scroll: Math.round(scrollY), tabs: Math.round(at('#tabs').bottom), first: Math.round(at('.row').top), window: innerHeight };
+});
+await page.locator('.row').nth(20).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
+await page.getByRole('tab').nth(1).click();
+let at = await listAt();
+assert.ok(at.first >= at.tabs && at.first < at.window / 2, 'after a tab change from product 21 the first product is not in view below the tabs: ' + JSON.stringify(at));
+await page.evaluate(() => scrollTo({ top: document.querySelector('#tabs').getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
+const before = await listAt();
+await page.getByRole('tab').nth(0).click();
+at = await listAt();
+assert.deepEqual(at, before, 'the page moved though the top of the list was in view');
+console.log('\ntab change from product 21: first product in view; with the list top in view the page stays at ' + at.scroll);
+
+// ---- run 7: the tap that ends the typing of a quantity also opens the tab; a keyboard user stays on the tab ----
+page = await open();
+await page.locator('.row input').first().click();
+await page.keyboard.press('ControlOrMeta+a');
+await page.keyboard.type('1');
+await page.getByRole('tab').nth(1).click();
+const tabs = () => page.locator('.tab').evaluateAll((all) => all.map((b) => [b.getAttribute('aria-selected'), b.querySelector('.n')?.checkVisibility() ? b.querySelector('.n').textContent : '']));
+assert.deepEqual(await tabs(), [['false', '1'], ['true', '']], 'one click on the second tab right after typing a quantity');
+await page.getByRole('tab').nth(0).focus();
+await page.keyboard.press('Enter');
+assert.deepEqual([await tabs(), await page.evaluate(() => [...document.querySelectorAll('.tab')].indexOf(document.activeElement))], [[['true', '1'], ['false', '']], 0]);
+console.log('typed a quantity, then one click on the other tab: it opens and the quantity counts; Enter on a tab keeps the focus there');
+
+// ---- run 8: the script does not parse (an old iPhone): after 6 seconds CSS alone shows the phone number, also with reduced motion ----
+const LATE = 'The list is not loading. Reload the page, or call Rahim at (650) 484-6374 to ask what is in stock.';
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  page = await open({ broken: true, reducedMotion });
+  assert.equal(await page.evaluate(() => typeof sendOrder), 'undefined');
+  // The animations' own clock, set by hand: just before 6 seconds, then 6 seconds.
+  const texts = await page.evaluate(() => {
+    const all = document.getAnimations();
+    return [5999, 6000].map((ms) => { all.forEach((a) => { a.pause(); a.currentTime = ms; }); return document.querySelector('#status').innerText.trim(); });
+  });
+  assert.deepEqual(texts, ['Loading the product list…', LATE]);
+  assert.equal(await page.locator('#status a').getAttribute('href'), 'tel:+16504846374');
+}
+console.log('script that does not parse: the phone number shows at 6 seconds');
+
+// ---- run 9: no replaceChildren (iPhone Safari 13.4 to 13.7): the list loads and an order goes through ----
+let sentOrder;
+page = await open({ before: async (context) => {
+  await context.addInitScript(() => { for (const C of [Element, Document, DocumentFragment]) delete C.prototype.replaceChildren; });
+  await context.route('**/api/order', (route) => { sentOrder = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); });
+} });
+const old = await pick(page, 0, 1);
+await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await page.locator('#go').click();
+await page.locator('#thanks').waitFor({ state: 'visible' });
+assert.deepEqual(sentOrder.items.map((i) => [i.tab, i.name, i.qty, usd(Math.round(i.priceEach * 100))]), [[old.tab, old.name, 1, old.each]]);
+assert.deepEqual(await page.locator('#thanks-cart li:not(.total)').allInnerTexts(), [`${old.name}\n${old.tab} tab, ${old.each} each\n× 1\n${old.each}`]);
+console.log('no replaceChildren: ' + old.name + ' picked and sent');
+
+// ---- run 10: a quantity counts while it is typed, so leaving the field moves nothing and the order holds what the page shows ----
+let typedOrders = [];
+page = await open({ before: (context) => context.route('**/api/order', (route) => { typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
+await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+const box = page.locator('.row input').nth(await page.locator('.row input').evaluateAll((all) => all.findIndex((i) => Number(i.max) > 1)));
+const stock = Number(await box.getAttribute('max'));
+const retype = async (keys) => { await box.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Delete'); await page.keyboard.type(keys); };
+// The quantity in the cart, on the tab, in the bar and in the saved picks, and where Send order is on the page.
+const counted = () => page.evaluate(() => {
+  const n = (s) => { const e = document.querySelector(s); return !e || e.hidden ? 0 : Number((e.textContent.match(/\d+/) || [0])[0]); };
+  return { cart: n('#cart .q'), tab: n('.tab .n'), bar: n('#bar'), saved: JSON.parse(sessionStorage.getItem('picks') || '[]').reduce((s, p) => s + p[2], 0), send: document.querySelector('#go').getBoundingClientRect().top + scrollY };
+});
+for (const [keys, want] of [['2', 2], ['', 0], ['0', 0], ['-3', 0], ['2.5', 2], [String(stock + 1), stock]]) {
+  await retype(keys);
+  const typing = await counted();
+  assert.deepEqual({ ...typing, send: 0, field: await box.inputValue() }, { cart: want, tab: want, bar: want, saved: want, send: 0, field: keys === '' ? '' : String(want) }, `typed ${JSON.stringify(keys)}, still in the field`);
+  assert.equal(await box.evaluate((e) => e === document.activeElement), true);
+  await box.evaluate((e) => e.blur());
+  assert.deepEqual([await counted(), await box.inputValue()], [typing, String(want)], `typed ${JSON.stringify(keys)}, then left the field`);
+}
+await retype('');
+await page.locator('#go').click();
+assert.match(await page.locator('#err').innerText(), /^Pick at least one product/);
+await retype(String(stock + 1));
+await page.locator('#go').click();
+await page.locator('#thanks').waitFor({ state: 'visible' });
+assert.deepEqual(typedOrders.map((o) => o.items.map((i) => i.qty)), [[stock]]);
+console.log(`typed quantities count at once, leaving the field moves nothing; typed ${stock + 1} of ${stock} in stock: the order holds ${stock}`);
+
+// A quantity field at the bottom edge of a short window (a phone with its keyboard open): the bar that comes with the first key does not cover it.
+page = await open({ viewport: { width: 390, height: 400 } });
+const low = page.locator('.row input').nth(3);
+await low.evaluate((e) => { document.documentElement.style.scrollBehavior = 'auto'; scrollBy(0, e.getBoundingClientRect().bottom - innerHeight + 2); });
+await low.focus();
+await page.keyboard.type('1');
+await page.waitForFunction(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('bar').getBoundingClientRect().top, null, { timeout: 3000 })
+  .catch(async () => assert.fail('the bar covers the field being typed in; field bottom, bar top: ' + await low.evaluate((e) => [e.getBoundingClientRect().bottom, document.getElementById('bar').getBoundingClientRect().top].map(Math.round))));
+console.log('a quantity field at the bottom edge stays above the bar');
 
 console.log('\nrequests to other hosts, all aborted: ' + ([...aborted].join(', ') || 'none'));
 console.log('screenshots: ' + (process.env.E2E_SHOTS ? join(SHOTS, 'e2e-thanks.png') + ', ' + join(SHOTS, 'e2e-error.png') : 'not kept (set E2E_SHOTS to a folder to keep them)'));

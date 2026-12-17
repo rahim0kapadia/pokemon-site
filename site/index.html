@@ -19,6 +19,8 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
+/* Room for the bar at the bottom (4.5rem) when the browser brings a field into view. WebKit keeps only the text line clear: 6rem. */
+html{scroll-padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
 .wrap{max-width:72rem;margin:0 auto;padding:0 1.25rem}
@@ -72,6 +74,14 @@ h2{font-size:2rem;line-height:1;margin:0}
 .sheet{padding-top:.25rem}
 .asof{margin:.25rem 0 1rem;color:var(--muted);font-size:.8rem}
 .empty{padding:3rem 1rem;text-align:center;color:var(--muted);background:var(--sheet);border-radius:1rem}
+/* After 6 seconds without a list the phone number takes the place of "Loading", with no script: an old phone may refuse the whole script. .failed: at once. */
+.empty span{display:block}
+.loading{animation:loading-ends 0s 6s forwards}
+.late{animation:late-waits 0s 6s backwards}
+@keyframes loading-ends{to{height:0;visibility:hidden}}
+@keyframes late-waits{from{height:0;visibility:hidden}}
+.failed .loading{display:none}
+.failed .late{animation:none}
 ul{list-style:none;margin:0;padding:0}
 @media (max-width:51.99rem){.lists-h{padding-top:.75rem}.tabs{margin-top:.25rem}.sheet{padding-top:0}.asof{margin:0 0 .6rem}}
 .grid{display:grid;gap:.75rem}
@@ -131,6 +141,8 @@ input[type=text]:focus,input[type=tel]:focus,input[type=email]:focus,textarea:fo
 .go:active:not(:disabled){transform:translateY(1px)}
 .go:disabled{background:var(--line);color:var(--muted);cursor:default}
 .err{margin:0;padding:.75rem 1rem;border-left:4px solid var(--red);background:#fbeceb;color:var(--red);font-weight:600;border-radius:0 .5rem .5rem 0}
+label{scroll-margin-top:.75rem}
+label + .err{margin-top:-.5rem}
 .nw{white-space:nowrap}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 @media (min-width:52rem){
@@ -180,7 +192,7 @@ footer p{margin:0}
     <div>
       <div class="tabs" role="tablist" aria-label="Price lists" id="tabs"></div>
       <div class="sheet" role="tabpanel" id="panel">
-        <p class="empty" id="status">Loading the product list…</p>
+        <p class="empty" id="status"><span class="loading">Loading the product list…</span><span class="late">The list is not loading. Reload the page, or call Rahim at <a class="nw" href="tel:+16504846374">(650) 484-6374</a> to ask what is in stock.</span></p>
       </div>
       <div class="bar" id="bar" hidden><span id="bar-text"></span><a href="#order">Review order</a></div>
     </div>
@@ -199,6 +211,7 @@ footer p{margin:0}
         <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
         <label>Note <span>(optional, such as a good time to call)</span> <textarea name="note" rows="3" maxlength="500"></textarea></label>
         <p class="call">Sending this does not charge you or commit you to keep anything. Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. Take your time and look closely before you pay. Hand back anything you don't want, and pay only for what you keep. <b>Once you pay, all sales are final.</b></p>
+        <p class="err" id="field-err" hidden></p>
         <p class="err" id="err" role="alert" hidden></p>
         <button class="go" id="go" type="submit">Send order</button>
       </form>
@@ -219,6 +232,9 @@ footer p{margin:0}
 </footer>
 
 <script>
+// iPhone Safari 13.4 to 13.7 runs this script but has no replaceChildren. Anything older gets the phone number in #status.
+if (!Element.prototype.replaceChildren) Element.prototype.replaceChildren = function (...nodes) { this.textContent = ''; this.append(...nodes); };
+
 // ---- Settings ----
 // Allow-list: no other Collectr portfolio renders. rate = the share of the average market (Collectr and TCGplayer) that is the price on that tab.
 const PORTFOLIOS = [
@@ -280,18 +296,29 @@ const loadPicks = () => {
   } catch {}
 };
 
-function renderTabs() {
+// Built once per loaded list. A rebuild while a tab is being pressed would swallow that press.
+function buildTabs() {
   $('tabs').replaceChildren(...portfolios.map((p, i) => {
-    const count = p.items.reduce((s, it) => s + it.picked, 0);
     const b = el('button', { className: 'tab', type: 'button', role: 'tab' },
       el('span', { className: 't', textContent: p.label + ' of market' }),
-      el('span', { className: 'c', textContent: p.items.length + (p.items.length === 1 ? ' product' : ' products') }));
-    b.setAttribute('aria-selected', i === active);
+      el('span', { className: 'c', textContent: p.items.length + (p.items.length === 1 ? ' product' : ' products') }),
+      el('span', { className: 'n' }));
     b.setAttribute('aria-controls', 'panel');
-    if (count) b.append(el('span', { className: 'n', textContent: count, title: count + ' picked' }));
-    b.onclick = () => { active = i; renderTabs(); renderPanel(); };
+    b.onclick = () => {
+      active = i; renderTabs(); renderPanel();
+      // The top of the new list is above the screen or under the tabs: go there. The box around the tabs starts where the tabs do.
+      if ($('panel').lastElementChild.getBoundingClientRect().top < $('tabs').getBoundingClientRect().bottom - 1) $('tabs').parentNode.scrollIntoView({ behavior: 'instant' });
+    };
     return b;
   }));
+}
+// The open tab and the number picked on each.
+function renderTabs() {
+  portfolios.forEach((p, i) => {
+    const b = $('tabs').children[i], count = p.items.reduce((s, it) => s + it.picked, 0);
+    b.setAttribute('aria-selected', i === active);
+    Object.assign(b.querySelector('.n'), { textContent: count, title: count + ' picked', hidden: !count });
+  });
 }
 
 // "2026-12-17 01:29 UTC" reads as "Dec 16, 8:29 PM" in Tampa Bay; any other form, or a day that does not exist, is shown as it is.
@@ -330,18 +357,21 @@ function renderPanel() {
     const row = el('li', { className: 'row' }, img, info,
       el('div', { className: 'step' }, minus, input, plus));
 
-    const paint = () => {
-      input.value = it.picked;
+    const paint = (typing) => {
+      if (!typing) input.value = it.picked;
       minus.disabled = it.picked === 0;
       plus.disabled = it.picked === it.qty;
       row.classList.toggle('picked', it.picked > 0);
     };
-    const set = (v) => {
+    const set = (v, typing) => {
       setQty(it, v);
-      savePicks(); paint(); renderTabs(); renderCart();
+      savePicks(); paint(typing); renderTabs(); renderCart();
     };
     minus.onclick = () => set(it.picked - 1);
     plus.onclick = () => set(it.picked + 1);
+    // Counted at every key: a cart that grows only when the buyer leaves the field moves Send order away from under the tap.
+    // A whole number that is not the count (above stock, a fraction, below 0) is replaced by the count; an empty or half-typed one stays.
+    input.oninput = () => set(input.value, input.value === '' || Number(input.value) === it.picked);
     input.onchange = () => set(input.value);
     paint();
     list.append(row);
@@ -380,19 +410,81 @@ function renderCart() {
 
 function fail(msg) { $('err').textContent = msg; $('err').hidden = false; }
 // The order function's name rule (it checks again): letters, numbers, spaces and ' . , - ( ) & / # + ! with no link or address.
-const nameOk = (s) => { s = s.normalize('NFKC'); return /^[\p{L}\p{M}\p{Nd} '\u2019.,\-()&\/#+!]+$/u.test(s) && !/:\/\/|www\.|@|\.\p{L}{2,}/iu.test(s); };
+const NAME_CHARS = /^[\p{L}\p{M}\p{Nd} '\u2019.,\-()&\/#+!]+$/u;
+const nameOk = (s) => { s = s.normalize('NFKC'); return NAME_CHARS.test(s) && !/:\/\/|www\.|@|\.\p{L}{2,}/iu.test(s); };
+
+// Words for a refused entry. They never decide what is refused: onsubmit does.
+// Names each character that `ok` does not hold, once; emoji side by side count as one. One that cannot be seen is not named.
+function leaveOut(s, ok, from) {
+  const wrong = [...new Set(s.match(/[\p{So}\p{Sk}][\p{So}\p{Sk}\p{M}\u200d\u{e0020}-\u{e007f}]*|[^]/gu))].filter((c) => !ok.test(c));
+  const seen = wrong.filter((c) => c === ' ' || !/^[\p{Cc}\p{Cf}\p{Z}]$/u.test(c));
+  const words = [];
+  if (seen.join() === '@') words.push('Please leave out the @ sign.');
+  else if (seen.length) words.push('Please leave out ' + seen.map((c) => (c === ' ' ? 'spaces' : c)).join(' ') + ' from ' + from + '.');
+  if (wrong.length > seen.length) words.push('It has a character that cannot be seen. Please delete it all and type it again.');
+  return words;
+}
+function nameWords(s) {
+  if (!s) return 'Please enter your name or store name.';
+  s = s.normalize('NFKC');
+  const words = leaveOut(s, NAME_CHARS, 'your name');
+  if (/:\/\/|www\.|\.\p{L}{2,}/iu.test(s)) words.push('Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.');
+  return words.join(' ');
+}
+function phoneWords(s) {
+  return s ? 'Please enter the whole number with area code, at least 10 digits. This one has ' + s.replace(/\D/g, '').length + '.'
+    : 'Please enter your phone number with area code, so Rahim can call you.';
+}
+function emailWords(s) {
+  const words = leaveOut(s, /^[A-Za-z0-9_+.@-]+$/, 'your email address');
+  const [before, after] = s.split('@');
+  if (after == null) words.push('The @ sign is missing.');
+  else if (s.split('@').length > 2) words.push('Please use only one @ sign.');
+  else if (!before) words.push('The part before the @ is missing.');
+  else if (!after) words.push('The part after the @ is missing.');
+  else if (/^\.|\.\.|\.@|@\.|\.$/.test(s)) words.push('There is a dot in the wrong place.');
+  else if (!/\.[A-Za-z]{2,}$/.test(s)) words.push('It needs a full ending, such as .com.');
+  else if (!words.length) words.push('Please check the part after the @.');
+  return words.join(' ') + ' Please correct it, or leave the email empty.';
+}
+
+// A refused field: the reason under it and by Send order, and the label, the field and the reason at the top of the window.
+const viewHeight = () => (window.visualViewport ? visualViewport.height : innerHeight);
+let heightBefore = 0; // the visible height when a field was refused; 0 when there is no keyboard to wait for
+const showField = () => $('form').querySelector('[aria-invalid]').closest('label').scrollIntoView({ behavior: 'instant' });
+function failField(field, label, words) {
+  fail(label + ': ' + words);
+  $('field-err').textContent = words; $('field-err').hidden = false;
+  field.closest('label').after($('field-err'));
+  field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', 'field-err');
+  heightBefore = viewHeight();
+  field.focus({ preventScroll: true });
+  showField();
+}
+function clearFail() {
+  $('err').hidden = $('field-err').hidden = true;
+  const field = $('form').querySelector('[aria-invalid]');
+  if (field) { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }
+}
+$('form').oninput = (e) => { if (e.target.matches('[aria-invalid]')) clearFail(); };
+// The keyboard of a phone opens after the focus and takes the lower part of the window: once, go to the refused field again.
+// 100 px: more than an address bar, less than a keyboard.
+(window.visualViewport || window).addEventListener('resize', () => {
+  if (viewHeight() > heightBefore - 100 || !document.activeElement.matches('[aria-invalid]')) return;
+  heightBefore = 0;
+  showField();
+});
 
 $('form').onsubmit = async (e) => {
   e.preventDefault();
-  $('err').hidden = true;
+  clearFail();
   const f = e.target.elements;
   const name = f.name.value.trim(), phone = f.phone.value.trim(), email = f.email.value.trim(), note = f.note.value.trim();
   const rows = picked();
   if (!rows.length) return fail('Pick at least one product before you send the order.');
-  if (!name) { f.name.focus(); return fail('Enter your name.'); }
-  if (!nameOk(name)) { f.name.focus(); return fail("Name: use letters, numbers, spaces and ' . , - ( ) & / # + ! only, with no link or email address in it."); }
-  if (phone.replace(/\D/g, '').length < 10) { f.phone.focus(); return fail('Enter a phone number with area code, so Rahim can call you.'); }
-  if (email && !/^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(email)) { f.email.focus(); return fail('Check the email address, or leave it empty.'); }
+  if (!name || !nameOk(name)) return failField(f.name, 'Name', nameWords(name));
+  if (phone.replace(/\D/g, '').length < 10) return failField(f.phone, 'Phone', phoneWords(phone));
+  if (email && !/^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(email)) return failField(f.email, 'Email', emailWords(email));
   if (!ORDER_ENDPOINT) return fail('Online orders are not open yet. Your order was not sent.');
 
   const items = rows.map(({ portfolio, label, item }) => ({ tab: label, portfolio, name: item.name, qty: item.picked, priceEach: SHOW_PRICE ? item.price : null }));
@@ -414,10 +506,6 @@ $('form').onsubmit = async (e) => {
   clearPicks(); // last: when the cursor leaves a quantity field above, its change event saves the picks again
 };
 
-// Says so when the list fails or takes more than 6 seconds. Once the list is on the page #status is gone and this does nothing.
-const notLoading = () => $('status')?.replaceChildren('The list is not loading. Reload the page, or call Rahim at ',
-  el('a', { className: 'nw', href: 'tel:+16504846374', textContent: '(650) 484-6374' }), ' to ask what is in stock.');
-
 fetch('snapshot.json', { cache: 'no-cache' })
   .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
   .then((data) => {
@@ -434,13 +522,12 @@ fetch('snapshot.json', { cache: 'no-cache' })
       return { ...want, items };
     });
     loadPicks();
-    renderTabs(); renderPanel(); renderCart();
+    buildTabs(); renderTabs(); renderPanel(); renderCart();
     // The hero shows the first few products in stock, from the same list.
     $('shelf').replaceChildren(...portfolios.flatMap((p) => p.items).filter((i) => i.image).slice(0, 5)
       .map((i) => el('img', { src: i.image, alt: '', referrerPolicy: 'no-referrer', onerror() { this.remove(); } })));
   })
-  .catch(notLoading);
-setTimeout(notLoading, 6000);
+  .catch(() => $('status')?.classList.add('failed')); // once the list is on the page #status is gone
 </script>
 </body>
 </html>
