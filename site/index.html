@@ -288,7 +288,7 @@ function renderTabs() {
 
 // "2026-12-17 01:29 UTC" reads as "Dec 16, 8:29 PM" in Tampa Bay; any other form is shown as it is.
 const localTime = (s) => {
-  const d = new Date(s.replace(' UTC', 'Z').replace(' ', 'T'));
+  const d = new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/.test(s) ? s.replace(' UTC', 'Z').replace(' ', 'T') : NaN);
   return isNaN(d) ? s : d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 };
 
