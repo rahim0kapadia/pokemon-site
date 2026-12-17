@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sealed Pokemon product for Tampa Bay stores, from Rahim</title>
-<meta name="description" content="Sealed Pokemon product at 80% or 85% of market, for card and game stores in St. Pete and around Tampa Bay. Rahim calls to confirm, delivers in person and takes payment on delivery.">
+<title>Sealed Pokemon, delivered to your Tampa Bay store</title>
+<meta name="description" content="Sealed Pokemon product for Tampa Bay card and game stores. Pick what you want, inspect it in your store, hand back anything you don't want. Pay in person.">
 <meta name="theme-color" content="#eef2ef">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b6e69'/%3E%3Cpath d='M9 23V9h7.5a4.5 4.5 0 0 1 0 9H9m7-0 5 5' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,7 +19,7 @@
 }
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--font);padding-bottom:6rem;-webkit-font-smoothing:antialiased}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}
 .wrap{max-width:72rem;margin:0 auto;padding:0 1.25rem}
 :focus-visible{outline:3px solid var(--teal);outline-offset:2px}
@@ -27,28 +27,32 @@ a{color:var(--teal);font-weight:600}
 h1,h2,.price,.tab .t{font-stretch:72%;font-weight:800;letter-spacing:-.01em;word-spacing:.08em;text-wrap:balance}
 button{-webkit-tap-highlight-color:transparent}
 
-/* Hero: what is for sale, from whom, and how it reaches the store */
-.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;padding-top:1.5rem;padding-bottom:2.25rem}
+/* Hero: the offer, then the three steps of an order */
+.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;padding-top:1.25rem;padding-bottom:1.5rem}
 h1{font-size:clamp(2.4rem,10vw,4.6rem);line-height:.92;margin:0 0 1rem;max-width:16ch}
-.lede{margin:0 0 1.25rem;max-width:36rem;font-size:1.075rem;color:var(--ink)}
-.facts{list-style:none;margin:0;padding:0;display:grid;gap:.5rem;max-width:36rem}
-.facts li{padding-left:1.1rem;position:relative;color:var(--muted)}
-.facts li::before{content:"";position:absolute;left:0;top:.6em;width:.45rem;height:.45rem;border-radius:2px;background:var(--teal)}
-.facts b{color:var(--ink)}
-.shelf{display:flex;padding-left:.6rem;min-height:5.5rem}
+.lede{margin:0 0 1rem;max-width:36rem;font-size:1.2rem;line-height:1.35;font-weight:650;text-wrap:balance}
+.steps{list-style:none;counter-reset:step;margin:0;padding:0;display:grid;gap:.6rem;max-width:36rem}
+.steps li{text-wrap:pretty;counter-increment:step;position:relative;padding-left:2.1rem;color:var(--muted)}
+.steps li::before{content:counter(step);position:absolute;left:0;top:.05em;width:1.4rem;height:1.4rem;border-radius:.4rem;background:var(--teal);color:#fff;font-size:.85rem;font-weight:700;line-height:1.4rem;text-align:center}
+.steps b{color:var(--ink)}
+.facts{margin:.9rem 0 0;display:grid;gap:.35rem;max-width:36rem;color:var(--muted)}
+.facts:not(:has(li)){display:none}
+.who{margin:1rem 0 .6rem}
+.ring{display:inline-flex;align-items:center;min-height:2.9rem;padding:0 1.1rem;border:1.5px solid var(--teal);border-radius:.7rem;text-decoration:none;transition:background-color .2s}
+.ring:hover{background:var(--teal-soft)}
+.shelf{display:none}
 header{overflow-x:clip}
-.shelf img{flex:0 1 5.5rem;min-width:0;width:5.5rem;aspect-ratio:1;object-fit:contain;background:var(--sheet);border-radius:.6rem;padding:.3rem;margin-left:-.6rem;box-shadow:var(--shadow);rotate:-3deg}
-.shelf img:nth-child(even){rotate:4deg;translate:0 .5rem}
 @media (min-width:52rem){
   .hero{grid-template-columns:1fr minmax(0,27rem);align-items:center;padding-top:3.5rem;padding-bottom:3.5rem}
-  .shelf{order:2;flex-wrap:wrap;justify-content:center;padding:0 0 0 2rem;min-height:0}
-  .shelf img{flex:0 0 10rem;width:10rem;margin:-1.25rem 0 0 -2rem}
+  .shelf{order:2;display:flex;flex-wrap:wrap;justify-content:center;padding-left:2rem}
+  .shelf img{flex:0 0 10rem;width:10rem;aspect-ratio:1;object-fit:contain;background:var(--sheet);border-radius:.6rem;padding:.3rem;margin:-1.25rem 0 0 -2rem;box-shadow:var(--shadow);rotate:-3deg}
+  .shelf img:nth-child(even){rotate:4deg;translate:0 .5rem}
 }
 
 /* Price lists */
 .lists-h{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:.25rem 1rem;border-top:2px solid var(--ink);padding-top:1rem}
 h2{font-size:2rem;line-height:1;margin:0}
-.lists-h p{margin:0;color:var(--muted);font-size:.9rem;max-width:34rem}
+.lists-h p{margin:0;text-wrap:balance;color:var(--muted);font-size:.9rem;max-width:34rem}
 .tabs{display:flex;gap:.5rem;position:sticky;top:0;z-index:5;margin:1rem -1.25rem 0;padding:.6rem 1.25rem;background:var(--paper)}
 .tab{flex:1;max-width:16rem;display:grid;justify-items:start;gap:.1rem;min-height:3.5rem;padding:.55rem .9rem;border:1.5px solid var(--line);border-radius:.8rem;background:transparent;color:var(--ink);font-family:var(--font);text-align:left;cursor:pointer;position:relative;transition:border-color .2s,background-color .2s}
 .tab:hover{border-color:var(--ink)}
@@ -96,12 +100,16 @@ div.thumb{background:var(--paper)}
 }
 
 /* Order */
-#order{margin-top:3rem;padding-top:1rem;border-top:2px solid var(--ink);display:grid;gap:1.5rem;scroll-margin-top:1rem}
+#order{margin-top:3rem;padding-top:1rem;border-top:2px solid var(--ink);display:grid;gap:1.5rem;scroll-margin-top:1rem;align-content:start;min-height:calc(100vh - 8rem)}
 .cart li{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
 .cart .q{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
-.cart small{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+.cart .q{text-align:right}
+.cart .total{border:0;font-weight:700}
+.cart small{display:block;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
 .cart-empty{color:var(--muted);margin:.75rem 0 0}
 .cart{margin-top:.75rem}
+.hint{margin:.75rem 0 0;color:var(--muted);font-size:.9rem}
+.cart:empty + .hint{display:none}
 form{display:grid;gap:1rem;background:var(--sheet);padding:1.25rem;border-radius:1rem;box-shadow:var(--shadow)}
 label{display:block;font-weight:650}
 label input,label textarea{display:block;margin-top:.35rem}
@@ -121,8 +129,8 @@ input[type=text]:focus,input[type=tel]:focus,input[type=email]:focus,textarea:fo
   #order{grid-template-columns:1fr minmax(0,28rem);align-items:start;gap:3rem}
 }
 
-.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;padding:.75rem 0 calc(.75rem + env(safe-area-inset-bottom));background:var(--ink);color:#fff}
-.bar .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;font-weight:600}
+.bar{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:1rem -1.25rem 0;padding:.75rem 1.25rem calc(.75rem + env(safe-area-inset-bottom));background:var(--ink);color:#fff;font-weight:600}
+@media (min-width:52rem){.bar{margin-inline:0;border-radius:1rem 1rem 0 0}}
 .bar a{background:var(--teal-light);color:var(--ink);font-weight:800;text-decoration:none;padding:.75rem 1.1rem;border-radius:.7rem;white-space:nowrap;transition:background-color .2s}
 .bar a:hover{background:#fff}
 
@@ -140,13 +148,17 @@ footer p{margin:0}
   <div class="wrap hero">
     <div class="shelf" id="shelf" aria-hidden="true"></div>
     <div>
-      <h1>Sealed Pokemon product for Tampa Bay stores</h1>
-      <p class="lede">Wholesale prices, set at 80% or 85% of market. Pick quantities below and send the order. Rahim calls you to confirm, then brings it to your store.</p>
-      <ul class="facts">
-        <li><b>Delivered in person</b> in St. Pete and around Tampa Bay.</li>
-        <li><b>Pay on delivery.</b> Nothing is charged online.</li>
-        <li><b>Questions?</b> Call Rahim at <a class="nw" href="tel:+16504846374">(650) 484-6374</a>.</li>
-      </ul>
+      <h1>Sealed Pokemon, delivered to your Tampa Bay store</h1>
+      <p class="lede">Pick what you want. Check it in your store. Keep only what you like.</p>
+      <ol class="steps">
+        <li><b>Pick.</b> Choose single items, with no lot to take whole. Nothing is charged online.</li>
+        <li><b>Confirm.</b> Rahim calls you before delivery.</li>
+        <li><b>Inspect.</b> Check every seal before you pay. Reject any item with no problem, and pay only for what you keep.</li>
+      </ol>
+      <!-- Facts about the service: one <li> each. The list stays hidden while it is empty. -->
+      <ul class="facts"></ul>
+      <p class="who">I'm Rahim Kapadia. I bring every order to your store in person.</p>
+      <a class="ring nw" href="tel:+16504846374">Call Rahim: (650) 484-6374</a>
     </div>
   </div>
 </header>
@@ -155,11 +167,14 @@ footer p{margin:0}
   <div id="shop">
     <div class="lists-h">
       <h2>In stock now</h2>
-      <p>Two price lists. Each price is 80% or 85% of the average market price on Collectr and TCGplayer.</p>
+      <p>Every price is 80% or 85% of the average of Collectr and TCGplayer. The math is on each item.</p>
     </div>
-    <div class="tabs" role="tablist" aria-label="Price lists" id="tabs"></div>
-    <div class="sheet" role="tabpanel" id="panel">
-      <p class="empty" id="status">Loading the product list…</p>
+    <div>
+      <div class="tabs" role="tablist" aria-label="Price lists" id="tabs"></div>
+      <div class="sheet" role="tabpanel" id="panel">
+        <p class="empty" id="status">Loading the product list…</p>
+      </div>
+      <div class="bar" id="bar" hidden><span id="bar-text"></span><a href="#order">Review order</a></div>
     </div>
 
     <section id="order" aria-labelledby="order-h">
@@ -167,6 +182,7 @@ footer p{margin:0}
         <h2 id="order-h">Your order</h2>
         <p class="cart-empty" id="cart-empty">Nothing picked yet. Use the + buttons on the products above.</p>
         <ul class="cart" id="cart"></ul>
+        <p class="hint">To change a quantity, use the − and + on the product above.</p>
       </div>
       <form id="form" novalidate>
         <label>Name or store name <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
@@ -174,7 +190,7 @@ footer p{margin:0}
         <label>Email <span>(optional, for a confirmation of your order)</span> <input type="email" name="email" autocomplete="email" inputmode="email" maxlength="120"></label>
         <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
         <label>Note <span>(optional, such as a good time to call)</span> <textarea name="note" rows="3" maxlength="500"></textarea></label>
-        <p class="call">Rahim will call you from <span class="nw">(650) 484-6374</span> to confirm your order before delivery. Delivery and payment are in person.</p>
+        <p class="call">Sending this does not charge you or commit you to keep anything. Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. You inspect everything in person before you pay, and pay only for what you keep.</p>
         <p class="err" id="err" role="alert" hidden></p>
         <button class="go" id="go" type="submit">Send order</button>
       </form>
@@ -185,18 +201,14 @@ footer p{margin:0}
     <h2 id="thanks-h" tabindex="-1">Order sent</h2>
     <p id="thanks-name"></p>
     <p id="thanks-mail" hidden></p>
-    <p class="call">Rahim will call you from <span class="nw">(650) 484-6374</span> to confirm your order before delivery. Delivery and payment are in person.</p>
+    <p class="call">Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. You inspect everything in person before you pay, and pay only for what you keep.</p>
     <ul class="cart" id="thanks-cart"></ul>
   </section>
 </main>
 
 <footer>
-  <div class="wrap"><p>Sealed Pokemon product from Rahim, delivered in St. Pete and around Tampa Bay. Call <a href="tel:+16504846374">(650) 484-6374</a>. Not affiliated with Nintendo, The Pokemon Company or TCGplayer.</p></div>
+  <div class="wrap"><p>Sealed Pokemon product from Rahim, delivered in St. Pete and around Tampa Bay. Call <a class="nw" href="tel:+16504846374">(650) 484-6374</a>. Not affiliated with Nintendo, The Pokemon Company or TCGplayer.</p></div>
 </footer>
-
-<div class="bar" id="bar" hidden>
-  <div class="wrap"><span id="bar-text"></span><a href="#order">Review order</a></div>
-</div>
 
 <script>
 // ---- Settings ----
@@ -246,6 +258,20 @@ let tcgAsOf = '';
 
 const picked = () => portfolios.flatMap((p) => p.items.filter((i) => i.picked > 0).map((i) => ({ portfolio: p.name, label: p.label, item: i })));
 
+// Whole number from 0 to what Rahim has.
+const setQty = (it, v) => { it.picked = Math.max(0, Math.min(it.qty, Math.floor(Number(v)) || 0)); };
+// Picks survive a reload in this browser tab: list, product and quantity only, never who is ordering. Storage can be blocked, so each use may fail quietly.
+const savePicks = () => { try { sessionStorage.setItem('picks', JSON.stringify(picked().map(({ portfolio, item }) => [portfolio, item.name, item.picked]))); } catch {} };
+const clearPicks = () => { try { sessionStorage.removeItem('picks'); } catch {} };
+const loadPicks = () => {
+  try {
+    for (const [list, name, qty] of JSON.parse(sessionStorage.getItem('picks')) || []) {
+      const it = portfolios.find((p) => p.name === list)?.items.find((i) => i.name === name);
+      if (it) setQty(it, qty);
+    }
+  } catch {}
+};
+
 function renderTabs() {
   $('tabs').replaceChildren(...portfolios.map((p, i) => {
     const count = p.items.reduce((s, it) => s + it.picked, 0);
@@ -259,6 +285,12 @@ function renderTabs() {
     return b;
   }));
 }
+
+// "2026-12-17 01:29 UTC" reads as "Dec 16, 8:29 PM" in Tampa Bay; any other form is shown as it is.
+const localTime = (s) => {
+  const d = new Date(s.replace(' UTC', 'Z').replace(' ', 'T'));
+  return isNaN(d) ? s : d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+};
 
 function renderPanel() {
   const p = portfolios[active];
@@ -297,8 +329,8 @@ function renderPanel() {
       row.classList.toggle('picked', it.picked > 0);
     };
     const set = (v) => {
-      it.picked = Math.max(0, Math.min(it.qty, Math.floor(Number(v)) || 0)); // cap at what Rahim has
-      paint(); renderTabs(); renderCart();
+      setQty(it, v);
+      savePicks(); paint(); renderTabs(); renderCart();
     };
     minus.onclick = () => set(it.picked - 1);
     plus.onclick = () => set(it.picked + 1);
@@ -306,13 +338,26 @@ function renderPanel() {
     paint();
     list.append(row);
   });
-  $('panel').replaceChildren(el('p', { className: 'asof', textContent: 'Stock as of ' + asOf + (SHOW_PRICE && tcgAsOf ? '. TCGplayer prices as of ' + tcgAsOf : '') }), list);
+  $('panel').replaceChildren(el('p', { className: 'asof', textContent: 'Stock as of ' + localTime(asOf) + (SHOW_PRICE && tcgAsOf ? '. TCGplayer prices as of ' + localTime(tcgAsOf) : '') + '.' }), list);
 }
 
+// Same arithmetic as the order function: whole cents per unit, times the quantity, then added up.
+const lineCents = (it) => (it.price == null ? null : Math.round(it.price * 100) * it.picked);
+
 function cartRows() {
-  return picked().map(({ label, item }) => el('li', {},
-    el('div', {}, item.name, el('small', { textContent: label + ' tab' + (SHOW_PRICE ? ', ' + each(item.price) : '') })),
-    el('span', { className: 'q', textContent: '× ' + item.picked })));
+  const items = picked();
+  const rows = items.map(({ label, item }) => {
+    const c = lineCents(item);
+    const q = el('span', { className: 'q', textContent: '× ' + item.picked });
+    if (SHOW_PRICE) q.append(el('small', { textContent: c == null ? 'no price' : money(c / 100) }));
+    return el('li', {}, el('div', {}, item.name, el('small', { textContent: label + ' tab' + (SHOW_PRICE && c != null ? ', ' + each(item.price) : '') })), q);
+  });
+  if (SHOW_PRICE && rows.length) {
+    const total = items.reduce((s, { item }) => s + (lineCents(item) ?? 0), 0);
+    rows.push(el('li', { className: 'total' }, 'Total if you keep everything: ' + money(total / 100)
+      + (items.some(({ item }) => item.price == null) ? ' (items with no price not counted)' : '')));
+  }
+  return rows;
 }
 
 function renderCart() {
@@ -350,6 +395,7 @@ $('form').onsubmit = async (e) => {
     $('go').disabled = false; $('go').textContent = 'Send order';
     return fail(x.shown ? 'Your order was not sent. ' + x.shown : 'Your order was not sent. Check your connection and send it again.');
   }
+  clearPicks();
   $('thanks-name').textContent = 'Thank you, ' + name + '.';
   $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
   $('thanks-mail').hidden = !email;
@@ -357,6 +403,10 @@ $('form').onsubmit = async (e) => {
   $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
   $('thanks-h').focus(); scrollTo(0, 0);
 };
+
+// Says so when the list fails or takes more than 6 seconds. Once the list is on the page #status is gone and this does nothing.
+const notLoading = () => $('status')?.replaceChildren('The list is not loading. Reload the page, or call Rahim at ',
+  el('a', { className: 'nw', href: 'tel:+16504846374', textContent: '(650) 484-6374' }), ' to ask what is in stock.');
 
 fetch('snapshot.json', { cache: 'no-cache' })
   .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -373,12 +423,14 @@ fetch('snapshot.json', { cache: 'no-cache' })
         });
       return { ...want, items };
     });
+    loadPicks();
     renderTabs(); renderPanel(); renderCart();
     // The hero shows the first few products in stock, from the same list.
     $('shelf').replaceChildren(...portfolios.flatMap((p) => p.items).filter((i) => i.image).slice(0, 5)
       .map((i) => el('img', { src: i.image, alt: '', referrerPolicy: 'no-referrer', onerror() { this.remove(); } })));
   })
-  .catch(() => { $('status').textContent = 'The product list did not load. Reload the page.'; });
+  .catch(notLoading);
+setTimeout(notLoading, 6000);
 </script>
 </body>
 </html>
