@@ -48,6 +48,13 @@ header{overflow-x:clip}
   .shelf img{flex:0 0 10rem;width:10rem;aspect-ratio:1;object-fit:contain;background:var(--sheet);border-radius:.6rem;padding:.3rem;margin:-1.25rem 0 0 -2rem;box-shadow:var(--shadow);rotate:-3deg}
   .shelf img:nth-child(even){rotate:4deg;translate:0 .5rem}
 }
+/* Phones: tighter gaps, so the products stay near the top */
+@media (max-width:51.99rem){
+  .hero{padding-top:1rem;padding-bottom:1.25rem}
+  h1,.lede{margin-bottom:.75rem}
+  .steps{gap:.55rem}
+  .who{margin:.75rem 0 .5rem}
+}
 
 /* Price lists */
 .lists-h{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:.25rem 1rem;border-top:2px solid var(--ink);padding-top:1rem}
@@ -66,6 +73,7 @@ h2{font-size:2rem;line-height:1;margin:0}
 .asof{margin:.25rem 0 1rem;color:var(--muted);font-size:.8rem}
 .empty{padding:3rem 1rem;text-align:center;color:var(--muted);background:var(--sheet);border-radius:1rem}
 ul{list-style:none;margin:0;padding:0}
+@media (max-width:51.99rem){.lists-h{padding-top:.75rem}.tabs{margin-top:.25rem}.sheet{padding-top:0}.asof{margin:0 0 .6rem}}
 .grid{display:grid;gap:.75rem}
 .row{display:grid;grid-template-columns:6.25rem 1fr;grid-template-areas:"img info" "img step";gap:.75rem 1rem;align-items:start;padding:1rem;background:var(--sheet);border-radius:1rem;box-shadow:var(--shadow);outline:2px solid transparent;outline-offset:-2px;transition:outline-color .2s,background-color .2s}
 .row.picked{outline-color:var(--teal);background:var(--teal-soft)}
@@ -152,7 +160,7 @@ footer p{margin:0}
       <p class="lede">Pick what you want. Check it in your store. Keep only what you like.</p>
       <ol class="steps">
         <li><b>Pick.</b> Choose single items, with no lot to take whole. Nothing is charged online.</li>
-        <li><b>Confirm.</b> Rahim calls you before delivery.</li>
+        <li><b>Confirm.</b> Rahim calls you to confirm, then delivers, usually the next day. Order early and it may come the same day.</li>
         <li><b>Inspect.</b> Check every seal before you pay. Don't want an item? Hand it back, no problem. Pay cash or Zelle for what you keep.</li>
       </ol>
       <!-- Facts about the service: one <li> each. The list stays hidden while it is empty. -->
@@ -190,7 +198,7 @@ footer p{margin:0}
         <label>Email <span>(optional, for a confirmation of your order)</span> <input type="email" name="email" autocomplete="email" inputmode="email" maxlength="120"></label>
         <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
         <label>Note <span>(optional, such as a good time to call)</span> <textarea name="note" rows="3" maxlength="500"></textarea></label>
-        <p class="call">Sending this does not charge you or commit you to keep anything. Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. You inspect everything in person before you pay, and pay only for what you keep.</p>
+        <p class="call">Sending this does not charge you or commit you to keep anything. Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. Take your time and look closely before you pay. Hand back anything you don't want, and pay only for what you keep. <b>Once you pay, all sales are final.</b></p>
         <p class="err" id="err" role="alert" hidden></p>
         <button class="go" id="go" type="submit">Send order</button>
       </form>
@@ -201,7 +209,7 @@ footer p{margin:0}
     <h2 id="thanks-h" tabindex="-1">Order sent</h2>
     <p id="thanks-name"></p>
     <p id="thanks-mail" hidden></p>
-    <p class="call">Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. You inspect everything in person before you pay, and pay only for what you keep.</p>
+    <p class="call">Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. Take your time and look closely before you pay. Hand back anything you don't want, and pay only for what you keep. <b>Once you pay, all sales are final.</b></p>
     <ul class="cart" id="thanks-cart"></ul>
   </section>
 </main>
@@ -356,7 +364,7 @@ function cartRows() {
     const total = items.reduce((s, { item }) => s + (lineCents(item) ?? 0), 0);
     rows.push(el('li', { className: 'total' }, 'Total if you keep everything: ' + money(total / 100)
       + (items.some(({ item }) => item.price == null) ? ' (items with no price not counted)' : ''),
-      el('small', { textContent: 'Pay in person, cash or Zelle, after you check it.' })));
+      el('small', { textContent: 'Pay in person, cash or Zelle, after you check it. Once you pay, all sales are final.' })));
   }
   return rows;
 }
