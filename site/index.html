@@ -297,7 +297,9 @@ const loadPicks = () => {
 };
 
 // Built once per loaded list. A rebuild while a tab is being pressed would swallow that press.
+// One tab still shows: it names the rate and counts the picks. None: no row.
 function buildTabs() {
+  $('tabs').hidden = !portfolios.length;
   $('tabs').replaceChildren(...portfolios.map((p, i) => {
     const b = el('button', { className: 'tab', type: 'button', role: 'tab' },
       el('span', { className: 't', textContent: p.label + ' of market' }),
@@ -329,8 +331,9 @@ const localTime = (s) => {
 
 function renderPanel() {
   const p = portfolios[active];
-  if (!p || !p.items.length) {
-    $('panel').replaceChildren(el('p', { className: 'empty', textContent: 'The product list is not here yet.' }));
+  if (!p) {
+    $('panel').replaceChildren(el('p', { className: 'empty' }, 'Nothing is in stock right now. Call Rahim at ',
+      el('a', { className: 'nw', href: 'tel:+16504846374', textContent: '(650) 484-6374' }), ' to ask what is coming in.'));
     return;
   }
   const list = el('ul', { className: 'grid' });
@@ -520,7 +523,7 @@ fetch('snapshot.json', { cache: 'no-cache' })
           return { ...i, name: String(i.name).trim(), average, price: priceOf(average, want.rate), picked: 0 };
         });
       return { ...want, items };
-    });
+    }).filter((p) => p.items.length); // a list with no products gets no tab, so the first tab that opens has products
     loadPicks();
     buildTabs(); renderTabs(); renderPanel(); renderCart();
     // The hero shows the first few products in stock, from the same list.

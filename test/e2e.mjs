@@ -3,7 +3,7 @@
 // mail goes to the local TLS catcher. Playwright is not a dependency of this project: it is loaded from this
 // project if installed, else from PLAYWRIGHT_FROM (default /home/dev/qa/).
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { FROM, OWNER, ROOT, mails, startDev, stopAll } from './helpers.mjs';
@@ -20,8 +20,9 @@ const dev = await startDev();
 const browser = await chromium.launch();
 const aborted = new Set();
 const posts = [];
-// broken: the page arrives with a script that does not parse. before: runs on the context ahead of the page. The rest goes to newContext.
-async function open({ broken = false, before, ...options } = {}) {
+// broken: the page arrives with a script that does not parse. before: runs on the context ahead of the page.
+// wait: what shows that the page is ready. The rest goes to newContext.
+async function open({ broken = false, before, wait = broken ? null : '.row', ...options } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...options });
   await context.route('**/*', (route) => {
     const u = new URL(route.request().url());
@@ -38,7 +39,7 @@ async function open({ broken = false, before, ...options } = {}) {
   if (!broken) page.on('pageerror', (e) => { throw e; });
   page.on('response', async (r) => { if (new URL(r.url()).pathname === '/api/order') posts.push({ method: r.request().method(), status: r.status(), answer: await r.text() }); });
   await page.goto(dev.base + '/', { waitUntil: 'load' });
-  if (!broken) await page.locator('.row').first().waitFor();
+  if (wait) await page.locator(wait).first().waitFor();
   return page;
 }
 // Picks `qty` of row `n` on the open tab and returns what the page shows for it.
@@ -273,6 +274,48 @@ await page.keyboard.type('1');
 await page.waitForFunction(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('bar').getBoundingClientRect().top, null, { timeout: 3000 })
   .catch(async () => assert.fail('the bar covers the field being typed in; field bottom, bar top: ' + await low.evaluate((e) => [e.getBoundingClientRect().bottom, document.getElementById('bar').getBoundingClientRect().top].map(Math.round))));
 console.log('a quantity field at the bottom edge stays above the bar');
+
+// ---- run 11: a list with no products has no tab; the first list with products opens; with none, the phone number ----
+const SNAP = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
+const [P80, P85] = ['Pops min 80%', 'Pops min 85%'].map((name) => SNAP.portfolios.find((p) => p.name === name));
+const without = (...empty) => ({ ...SNAP, portfolios: SNAP.portfolios.map((p) => (empty.includes(p.name) ? { ...p, items: [] } : p)) });
+// Serves `snap` as snapshot.json; `saved` is put in the browser tab's saved picks first. Ready once the loaded list has replaced "Loading".
+const openWith = (snap, saved) => open({ wait: '#panel > p:not(#status)', before: async (context) => {
+  await context.route('**/snapshot.json', (route) => route.fulfill({ json: snap }));
+  if (saved) await context.addInitScript((s) => sessionStorage.setItem('picks', s), JSON.stringify(saved));
+} });
+const tabTexts = (page) => page.getByRole('tab').evaluateAll((all) => all.map((b) => [b.getAttribute('aria-selected'), b.querySelector('.t').textContent, b.querySelector('.c').textContent]));
+const n80 = P80.items.filter((i) => i.qty > 0).length;
+
+// 85% empty: only the 80% tab, open; a saved pick from the 85% list is not restored, one from the 80% list is.
+page = await openWith(without(P85.name), [[P85.name, P85.items[0].name.trim(), 1], [P80.name, P80.items[0].name.trim(), 1]]);
+assert.deepEqual(await tabTexts(page), [['true', '80% of market', n80 + ' products']]);
+assert.equal(await page.locator('.row').count(), n80);
+assert.deepEqual(await page.locator('#cart li:not(.total) > div').allInnerTexts(), [P80.items[0].name.trim() + '\n80% tab, ' + (await pick(page, 0, 0)).each + ' each']);
+console.log(`\n85% list empty: one tab, "80% of market / ${n80} products", open; saved 85% pick dropped, saved 80% pick kept`);
+
+// 80% empty: the page opens on the 85% tab, and an order from it reaches the function and the mail as before.
+mails.length = 0; posts.length = 0;
+page = await openWith(without(P80.name));
+assert.deepEqual(await tabTexts(page), [['true', '85% of market', P85.items.length + ' products']]);
+const p85 = await pick(page, 0, 1);
+assert.equal(p85.tab, '85%');
+await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+const sending = page.waitForRequest('**/api/order');
+await page.locator('#go').click();
+await page.locator('#thanks').waitFor({ state: 'visible' });
+const sent85 = (await sending).postDataJSON().items;
+assert.deepEqual(sent85.map((i) => [i.tab, i.portfolio, i.name, i.qty, usd(Math.round(i.priceEach * 100))]), [['85%', P85.name, p85.name, 1, p85.each]]);
+assert.deepEqual(posts, [{ method: 'POST', status: 200, answer: '{"ok":true}' }]);
+assert.ok(mails.length === 1 && mails[0].body.includes(`- [85%] ${p85.name} x 1: ${p85.each} each = ${p85.each}`), mails[0]?.body);
+console.log(`80% list empty: opens on "85% of market"; ${p85.name} x 1 at ${p85.each} sent, 200, in the mail`);
+
+// Both empty: no tab row, and the panel says nothing is in stock, with Rahim's number to call.
+page = await openWith(without(P80.name, P85.name));
+assert.deepEqual([await page.getByRole('tab').count(), await page.locator('#tabs').isVisible(), await page.locator('#shelf img').count()], [0, false, 0]);
+assert.equal(await page.locator('#panel').innerText(), 'Nothing is in stock right now. Call Rahim at (650) 484-6374 to ask what is coming in.');
+assert.equal(await page.locator('#panel a').getAttribute('href'), 'tel:+16504846374');
+console.log('both lists empty: no tabs; "' + await page.locator('#panel').innerText() + '"');
 
 console.log('\nrequests to other hosts, all aborted: ' + ([...aborted].join(', ') || 'none'));
 console.log('screenshots: ' + (process.env.E2E_SHOTS ? join(SHOTS, 'e2e-thanks.png') + ', ' + join(SHOTS, 'e2e-error.png') : 'not kept (set E2E_SHOTS to a folder to keep them)'));
