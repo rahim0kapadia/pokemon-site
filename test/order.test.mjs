@@ -19,7 +19,8 @@ for (const f of ['functions/api/order.js', 'site/index.html', 'wrangler.toml']) 
 writeFileSync(join(ALT, 'site/snapshot.json'), JSON.stringify({ asOf: 'made up', tcgAsOf: null, portfolios: [
   { name: 'Pops min 80%', items: [
     { name: 'Both ', qty: 3, market: 122.07, tcg: 119.19 }, { name: 'Cent', qty: 3, market: 10.01, tcg: 10.02 }, { name: 'Alone', qty: 3, market: 122.07, tcg: null },
-    { name: 'Dash', qty: 3, market: null, tcg: 119.19 }, { name: 'Twin', qty: 3, market: 5, tcg: 5 }, { name: ' Twin ', qty: 3, market: 9, tcg: 9 }, { name: 'Gone', qty: 0, market: 5, tcg: 5 }] },
+    { name: 'Dash', qty: 3, market: null, tcg: 119.19 }, { name: 'Twin', qty: 3, market: 5, tcg: 5 }, { name: ' Twin ', qty: 3, market: 9, tcg: 9 }, { name: 'Gone', qty: 0, market: 5, tcg: 5 },
+    { name: 'Half', qty: 3, market: 24.15, tcg: 24.12 }] },
   { name: 'Pops min 85%', items: [{ name: 'Both', qty: 1, market: 122.07, tcg: 119.19 }] },
   { name: 'Personal collection', items: [{ name: 'Mine', qty: 1, market: 1, tcg: 1 }] }] }));
 
@@ -219,8 +220,13 @@ await test('the buyer confirmation holds no part of the name: a name that reads 
   const l = `- [80%] ${both.name.trim()} x 2: ${usd(price(both, 0.8))} each = ${usd(price(both, 0.8) * 2)}`;
   assert.equal(toBuyer.body, BUYER_MAIL([l, '', 'Total: ' + usd(price(both, 0.8) * 2)]));
   assert.equal(toBuyer.headers.subject, 'Your Pokemon order');
-  const all = toBuyer.body + '\n' + JSON.stringify(toBuyer.headers);
+  assert.equal(toBuyer.body.split('\n')[0], 'Hi,'); // the greeting never carries the name
+  // Searched: the Subject value and the decoded body, the text a buyer reads. Not the generated headers: the library's random
+  // hex boundary (Content-Type) and Message-ID hold "900" or "555" by chance in some runs, which failed this case falsely.
+  const all = toBuyer.headers.subject + '\n' + toBuyer.body;
   for (const part of ['account', 'locked', 'Call', '+1', '900', '555', '0199', 'verify']) assert.ok(!all.includes(part), 'the confirmation holds: ' + part);
+  // The headers that hold an address are fixed or the buyer's own address, so none carries the name either.
+  assert.deepEqual([toBuyer.headers.from, toBuyer.headers.to, toBuyer.headers['reply-to']], [FROM, 'victim2@buyers.test', FROM]);
   console.log('       buyer confirmation for that name: subject ' + JSON.stringify(toBuyer.headers.subject) + ', first line ' + JSON.stringify(toBuyer.body.split('\n')[0]));
 });
 
@@ -370,14 +376,15 @@ await test('TLS from the start is checked: a runtime that does not trust the cat
 await test('a second snapshot (made here): Collectr alone, no Collectr price, two rows with one name', async () => {
   const send = async (items) => (await post(order({ items }), { dev: alt })).status;
   const l = (name, portfolio = 'Pops min 80%', qty = 1) => ({ tab: portfolio.slice(-3), portfolio, name, qty, priceEach: 1 });
-  assert.equal(await send([l('Both'), l('Cent'), l('Alone'), l('Dash', undefined, 2), l('Both', 'Pops min 85%')]), 200);
+  assert.equal(await send([l('Both'), l('Cent'), l('Alone'), l('Dash', undefined, 2), l('Both', 'Pops min 85%'), l('Half')]), 200);
   const body = mails[0].body;
   for (const want of ['- [80%] Both x 1: $96.50 each = $96.50',     // 120.63 x 0.80 = 96.504
     '- [80%] Cent x 1: $8.01 each = $8.01',                          // from the unrounded average 10.015, not from 10.02
     '- [80%] Alone x 1: $97.66 each = $97.66',                       // TCGplayer missing: Collectr alone
     '- [80%] Dash x 2: no price',                                    // no Collectr market: no price
     '- [85%] Both x 1: $102.54 each = $102.54',                      // 120.63 x 0.85 = 102.5355
-    'Total: $304.71 (lines with no price not counted)']) assert.ok(body.includes(want), want + '\n' + body);
+    '- [80%] Half x 1: $19.31 each = $19.31',                        // average 24.135 is the float 24.134999...
+    'Total: $324.02 (lines with no price not counted)']) assert.ok(body.includes(want), want + '\n' + body);
   assert.equal(await send([l('Twin')]), 400);                        // two rows share the name: refused, not guessed
   assert.equal(await send([l('Gone')]), 400);                        // stock 0
   assert.equal(await send([l('Mine', 'Personal collection')]), 400); // a portfolio that is not one of the two
@@ -394,20 +401,7 @@ await test('total limit: 100 orders a day over all buyers; one was counted above
   assert.match(answers.find((r) => r.status === 429).json.error, /Too many orders today/);
 });
 
-await test('rounding: Espeon (Collectr 24.15, TCGplayer 24.12) is average $24.14 on the page and $19.31 at 80% on page and function', async () => {
-  const espeon = P80.items.find((i) => i.name.includes('[Espeon]'));
-  assert.deepEqual([espeon.market, espeon.tcg], [24.15, 24.12]);
-  const average = page.averageOf(espeon.market, espeon.tcg);
-  assert.equal(page.money(average), '$24.14');
-  assert.equal(page.priceOf(average, 0.8), 19.31);
-  const r = await post(order({ items: [line80({ name: espeon.name, qty: 2 })] }));
-  assert.equal(r.status, 200);
-  const line = mails[0].body.split('\n').find((l) => l.includes('[Espeon]'));
-  console.log(`       page: average ${page.money(average)}, 80% price ${page.money(page.priceOf(average, 0.8))} | function: ${line}`);
-  assert.equal(line, '- [80%] 30th Celebration Mini Tin [Espeon] x 2: $19.31 each = $38.62');
-});
-
-await test('all 43 rows: the price the page shows equals the price in the function\'s mail', async () => {
+await test('every row: the price the page shows equals the price in the function\'s mail', async () => {
   let rows = 0;
   let differences = 0;
   for (const tab of page.PORTFOLIOS) {
@@ -423,7 +417,7 @@ await test('all 43 rows: the price the page shows equals the price in the functi
     });
   }
   console.log(`       rows ${rows} | differences between page price and function price: ${differences}`);
-  assert.deepEqual([rows, differences], [43, 0]);
+  assert.deepEqual([rows, differences], [P80.items.length + P85.items.length, 0]);
 });
 
 await test('the project: the page and the snapshot are served as files, the endpoint line is set once, no secret in the config', async () => {
