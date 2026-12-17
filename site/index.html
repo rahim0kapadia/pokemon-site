@@ -104,7 +104,7 @@ div.thumb{background:var(--paper)}
 .cart li{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
 .cart .q{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
 .cart .q{text-align:right}
-.cart .total{border:0;font-weight:700}
+.cart .total{display:block;border:0;font-weight:700}
 .cart small{display:block;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
 .cart-empty{color:var(--muted);margin:.75rem 0 0}
 .cart{margin-top:.75rem}
@@ -153,7 +153,7 @@ footer p{margin:0}
       <ol class="steps">
         <li><b>Pick.</b> Choose single items, with no lot to take whole. Nothing is charged online.</li>
         <li><b>Confirm.</b> Rahim calls you before delivery.</li>
-        <li><b>Inspect.</b> Check every seal before you pay. Reject any item with no problem, and pay only for what you keep.</li>
+        <li><b>Inspect.</b> Check every seal before you pay. Don't want an item? Hand it back, no problem. Pay cash or Zelle for what you keep.</li>
       </ol>
       <!-- Facts about the service: one <li> each. The list stays hidden while it is empty. -->
       <ul class="facts"></ul>
@@ -355,7 +355,8 @@ function cartRows() {
   if (SHOW_PRICE && rows.length) {
     const total = items.reduce((s, { item }) => s + (lineCents(item) ?? 0), 0);
     rows.push(el('li', { className: 'total' }, 'Total if you keep everything: ' + money(total / 100)
-      + (items.some(({ item }) => item.price == null) ? ' (items with no price not counted)' : '')));
+      + (items.some(({ item }) => item.price == null) ? ' (items with no price not counted)' : ''),
+      el('small', { textContent: 'Pay in person, cash or Zelle, after you check it.' })));
   }
   return rows;
 }
