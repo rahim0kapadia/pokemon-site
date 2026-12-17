@@ -1,5 +1,5 @@
 {
- "asOf": "2026-12-17 01:29 UTC",
+ "asOf": "2026-12-17 20:05 UTC",
  "tcgAsOf": "2026-12-17 01:40 UTC",
  "portfolios": [
   {
@@ -50,17 +50,6 @@
      "tcgName": "Chaos Rising Pokemon Center Elite Trainer Box"
     },
     {
-     "name": "Unova Heavy Hitters Premium Collection ",
-     "qty": 2,
-     "market": 111.49,
-     "image": "https://public.getcollectr.com/public-assets/products/product_668632.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
-     "set": "Black Bolt",
-     "variant": "Normal",
-     "tcg": 108.44,
-     "tcgUrl": "https://www.tcgplayer.com/product/668632",
-     "tcgName": "Unova Heavy Hitters Premium Collection"
-    },
-    {
      "name": "Pitch Black Pokemon Center Elite Trainer Box (Exclusive) ",
      "qty": 3,
      "market": 111.39,
@@ -81,28 +70,6 @@
      "tcg": 111.78,
      "tcgUrl": "https://www.tcgplayer.com/product/624676",
      "tcgName": "Destined Rivals Elite Trainer Box"
-    },
-    {
-     "name": "30th Celebration Ditto Premium Collection ",
-     "qty": 1,
-     "market": 79.95,
-     "image": "https://public.getcollectr.com/public-assets/products/product_704189.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
-     "set": "30th Celebration",
-     "variant": "Normal",
-     "tcg": 79.2,
-     "tcgUrl": "https://www.tcgplayer.com/product/704189",
-     "tcgName": "30th Celebration Ditto Premium Collection"
-    },
-    {
-     "name": "Delta Reign Elite Trainer Box ",
-     "qty": 3,
-     "market": 69.44,
-     "image": "https://public.getcollectr.com/public-assets/products/product_712102.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
-     "set": "Delta Reign",
-     "variant": "Normal",
-     "tcg": 66.9,
-     "tcgUrl": "https://www.tcgplayer.com/product/712102",
-     "tcgName": "Delta Reign Elite Trainer Box"
     },
     {
      "name": "30th Celebration Booster Bundle ",
@@ -281,17 +248,6 @@
      "tcgName": "30th Celebration Poster Collection"
     },
     {
-     "name": "Mega Forces Tin [Mega Dragonite ex] ",
-     "qty": 2,
-     "market": 24.31,
-     "image": "https://public.getcollectr.com/public-assets/products/product_702505.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
-     "set": "Miscellaneous Cards & Products",
-     "variant": "Normal",
-     "tcg": 23.33,
-     "tcgUrl": "https://www.tcgplayer.com/product/702505",
-     "tcgName": "Mega Forces Tin [Mega Dragonite ex]"
-    },
-    {
      "name": "30th Celebration Mini Tin [Umbreon] ",
      "qty": 1,
      "market": 24.15,
@@ -389,28 +345,6 @@
      "tcg": 21.98,
      "tcgUrl": "https://www.tcgplayer.com/product/704185",
      "tcgName": "30th Celebration Mini Tin [Greninja]"
-    },
-    {
-     "name": "Mega Forces Tin [Mega Darkrai ex] ",
-     "qty": 2,
-     "market": 21.67,
-     "image": "https://public.getcollectr.com/public-assets/products/product_702506.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
-     "set": "Miscellaneous Cards & Products",
-     "variant": "Normal",
-     "tcg": 21.53,
-     "tcgUrl": "https://www.tcgplayer.com/product/702506",
-     "tcgName": "Mega Forces Tin [Mega Darkrai ex]"
-    },
-    {
-     "name": "Mega Forces Tin [Mega Zeraora ex] ",
-     "qty": 2,
-     "market": 20.87,
-     "image": "https://public.getcollectr.com/public-assets/products/product_702507.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
-     "set": "Miscellaneous Cards & Products",
-     "variant": "Normal",
-     "tcg": 20.86,
-     "tcgUrl": "https://www.tcgplayer.com/product/702507",
-     "tcgName": "Mega Forces Tin [Mega Zeraora ex]"
     },
     {
      "name": "Delta Reign Premium Checklane Blister [Delphox Line] ",
