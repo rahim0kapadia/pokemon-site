@@ -276,8 +276,11 @@ await page.waitForFunction(() => document.activeElement.getBoundingClientRect().
 console.log('a quantity field at the bottom edge stays above the bar');
 
 // ---- run 11: a list with no products has no tab; the first list with products opens; with none, the phone number ----
-const SNAP = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
+// The daily file can hold rows with quantity 0, which the page leaves out: here each list starts with one.
+const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
+const SNAP = { ...REAL, portfolios: REAL.portfolios.map((p) => ({ ...p, items: [{ ...p.items[0], name: 'Sold out row', qty: 0 }, ...p.items] })) };
 const [P80, P85] = ['Pops min 80%', 'Pops min 85%'].map((name) => SNAP.portfolios.find((p) => p.name === name));
+const inStock = (p) => p.items.filter((i) => i.qty > 0);
 const without = (...empty) => ({ ...SNAP, portfolios: SNAP.portfolios.map((p) => (empty.includes(p.name) ? { ...p, items: [] } : p)) });
 // Serves `snap` as snapshot.json; `saved` is put in the browser tab's saved picks first. Ready once the loaded list has replaced "Loading".
 const openWith = (snap, saved) => open({ wait: '#panel > p:not(#status)', before: async (context) => {
@@ -285,19 +288,22 @@ const openWith = (snap, saved) => open({ wait: '#panel > p:not(#status)', before
   if (saved) await context.addInitScript((s) => sessionStorage.setItem('picks', s), JSON.stringify(saved));
 } });
 const tabTexts = (page) => page.getByRole('tab').evaluateAll((all) => all.map((b) => [b.getAttribute('aria-selected'), b.querySelector('.t').textContent, b.querySelector('.c').textContent]));
-const n80 = P80.items.filter((i) => i.qty > 0).length;
+const n80 = inStock(P80).length;
+const changedLine = (page) => page.locator('#changed span').allInnerTexts();
 
-// 85% empty: only the 80% tab, open; a saved pick from the 85% list is not restored, one from the 80% list is.
-page = await openWith(without(P85.name), [[P85.name, P85.items[0].name.trim(), 1], [P80.name, P80.items[0].name.trim(), 1]]);
+// 85% empty: only the 80% tab, open; a saved pick from the 85% list is not restored and is named by the order, one from the 80% list is.
+const [first85, first80] = [inStock(P85)[0].name.trim(), inStock(P80)[0].name.trim()];
+page = await openWith(without(P85.name), [[P85.name, first85, 1], [P80.name, first80, 1]]);
 assert.deepEqual(await tabTexts(page), [['true', '80% of market', n80 + ' products']]);
 assert.equal(await page.locator('.row').count(), n80);
-assert.deepEqual(await page.locator('#cart li:not(.total) > div').allInnerTexts(), [P80.items[0].name.trim() + '\n80% tab, ' + (await pick(page, 0, 0)).each + ' each']);
-console.log(`\n85% list empty: one tab, "80% of market / ${n80} products", open; saved 85% pick dropped, saved 80% pick kept`);
+assert.deepEqual(await page.locator('#cart li:not(.total) > div').allInnerTexts(), [first80 + '\n80% tab, ' + (await pick(page, 0, 0)).each + ' each']);
+assert.deepEqual(await changedLine(page), ['No longer in stock: ' + first85]);
+console.log(`\n85% list empty: one tab, "80% of market / ${n80} products", open; saved 85% pick dropped and named, saved 80% pick kept`);
 
 // 80% empty: the page opens on the 85% tab, and an order from it reaches the function and the mail as before.
 mails.length = 0; posts.length = 0;
 page = await openWith(without(P80.name));
-assert.deepEqual(await tabTexts(page), [['true', '85% of market', P85.items.length + ' products']]);
+assert.deepEqual(await tabTexts(page), [['true', '85% of market', inStock(P85).length + ' products']]);
 const p85 = await pick(page, 0, 1);
 assert.equal(p85.tab, '85%');
 await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
@@ -316,6 +322,45 @@ assert.deepEqual([await page.getByRole('tab').count(), await page.locator('#tabs
 assert.equal(await page.locator('#panel').innerText(), 'Nothing is in stock right now. Call Rahim at (650) 484-6374 to ask what is coming in.');
 assert.equal(await page.locator('#panel a').getAttribute('href'), 'tel:+16504846374');
 console.log('both lists empty: no tabs; "' + await page.locator('#panel').innerText() + '"');
+
+// ---- run 12: after a refresh, saved picks that are gone or above the new stock are named by the order; the rest is kept and sent ----
+const LEFT_OPEN = 'The stock has changed since the page was opened: reload the page to see what is left.';
+const [gone, lower, raised, kept1] = inStock(P80).filter((i) => i.qty >= 2);
+const HTML_NAME = '<img src=x onerror=alert(1)> & <b>Bold</b>';
+const refreshed = { ...SNAP, portfolios: SNAP.portfolios.map((p) => (p !== P80 ? p : { ...p, items: p.items.filter((i) => i !== gone)
+  .map((i) => (i === lower ? { ...i, qty: 1 } : i === raised ? { ...i, qty: i.qty + 5 } : i)) })) };
+mails.length = 0; posts.length = 0;
+page = await openWith(refreshed, [[P80.name, gone.name.trim(), 1], [P80.name, lower.name.trim(), 2], [P80.name, HTML_NAME, 1], [P80.name, raised.name.trim(), 2], [P80.name, kept1.name.trim(), 1]]);
+assert.deepEqual(await changedLine(page), ['No longer in stock: ' + gone.name.trim(), 'Only 1 left: ' + lower.name.trim(), 'No longer in stock: ' + HTML_NAME]);
+assert.equal(await page.locator('#changed *:not(span)').count(), 0);
+const kept = await page.locator('#cart li:not(.total) > div').evaluateAll((all) => all.map((d) => d.firstChild.textContent));
+assert.deepEqual(kept, [lower, raised, kept1].map((i) => i.name.trim()));
+const shownTotal = (await page.locator('#cart .total').innerText()).split('\n')[0];
+await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+const sendingKept = page.waitForRequest('**/api/order');
+await page.locator('#go').click();
+await page.locator('#thanks').waitFor({ state: 'visible' });
+const sentKept = (await sendingKept).postDataJSON().items;
+assert.deepEqual(sentKept.map((i) => [i.name, i.qty]), [[lower.name.trim(), 1], [raised.name.trim(), 2], [kept1.name.trim(), 1]]);
+assert.deepEqual(posts.map((p) => p.status), [200]);
+assert.ok(mails[0].body.includes(shownTotal.replace('Total if you keep everything', 'Total')), shownTotal + '\n' + mails[0].body);
+console.log(`saved picks after a refresh: "${(await changedLine(page)).join(' | ')}"; sent ${sentKept.length} lines, "${shownTotal}" in the mail`);
+
+// Page left open: the function's refusal says the stock changed and to reload. Its snapshot does not hold the made-up product, nor 1 more of `raised`.
+mails.length = 0; posts.length = 0;
+page = await openWith({ ...SNAP, portfolios: SNAP.portfolios.map((p) => (p !== P80 ? p : { ...p, items: [{ ...raised, name: 'Sold this morning', qty: 1 }, ...p.items.map((i) => (i === raised ? { ...i, qty: i.qty + 1 } : i))] })) });
+await pick(page, 0, 1);
+await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await page.locator('#go').click();
+await page.locator('#err').waitFor({ state: 'visible' });
+assert.equal(await page.locator('#err').innerText(), 'Your order was not sent. A product in the order is not on the list now. ' + LEFT_OPEN);
+await page.getByRole('button', { name: 'One less Sold this morning' }).click();
+await pick(page, inStock(P80).indexOf(raised) + 1, raised.qty + 1);
+await page.locator('#go').click();
+await page.waitForFunction(() => document.getElementById('err').textContent.startsWith('Your order was not sent. A quantity'));
+assert.equal(await page.locator('#err').innerText(), 'Your order was not sent. A quantity is more than what is in stock now. ' + LEFT_OPEN);
+assert.deepEqual([posts.map((p) => p.status), mails.length], [[400, 400], 0]);
+console.log('page left open: "' + await page.locator('#err').innerText() + '"');
 
 console.log('\nrequests to other hosts, all aborted: ' + ([...aborted].join(', ') || 'none'));
 console.log('screenshots: ' + (process.env.E2E_SHOTS ? join(SHOTS, 'e2e-thanks.png') + ', ' + join(SHOTS, 'e2e-error.png') : 'not kept (set E2E_SHOTS to a folder to keep them)'));

@@ -45,6 +45,8 @@ class Refuse extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const bad = (message) => { throw new Refuse(400, message); };
+// The usual cause of the two stock refusals: a page left open across the daily stock refresh.
+const CHANGED = 'The stock has changed since the page was opened: reload the page to see what is left.';
 
 function validate(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) bad('Bad request');
@@ -80,10 +82,10 @@ function validate(body) {
     const tab = Object.hasOwn(TABS, line.portfolio) ? TABS[line.portfolio] : bad('Unknown list');
     if (line.tab !== tab.tab) bad('Unknown list');
     const key = line.name.trim();
-    const item = STOCK.get(line.portfolio)?.get(key) ?? bad('A product in the order is not on the list');
+    const item = STOCK.get(line.portfolio)?.get(key) ?? bad('A product in the order is not on the list now. ' + CHANGED);
     if (seen.has(line.portfolio + '\n' + key)) bad('A product is in the order twice');
     seen.add(line.portfolio + '\n' + key);
-    if (!Number.isInteger(line.qty) || line.qty < 1 || line.qty > item.qty) bad('A quantity is more than what is in stock');
+    if (!Number.isInteger(line.qty) || line.qty < 1 || line.qty > item.qty) bad('A quantity is more than what is in stock now. ' + CHANGED);
     // Name and price are the server's. line.priceEach is never read.
     return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate) };
   });

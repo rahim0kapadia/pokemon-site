@@ -167,6 +167,20 @@ await test('lines: none, more than 60, a duplicate, or not a list: 400', async (
   await refused(400, order({ items: Array.from({ length: 61 }, () => line80()) }));
 });
 
+await test('stock changed since the page was opened: the same lines as before are refused, in words that say to reload', async () => {
+  const GONE = 'A product in the order is not on the list now. The stock has changed since the page was opened: reload the page to see what is left.';
+  const LESS = 'A quantity is more than what is in stock now. The stock has changed since the page was opened: reload the page to see what is left.';
+  const l = (name, qty = 1) => ({ tab: '80%', portfolio: 'Pops min 80%', name, qty, priceEach: 1 });
+  for (const [dev, items, want] of [
+    [main, [line80({ name: 'Totally Invented Booster Box' })], GONE], [main, [line80({ name: alone.name })], GONE],
+    [main, [line80(), line85({ name: 'Gone since this morning' })], GONE], [alt, [l('Twin')], GONE],
+    ...[both.qty + 1, 0, -1, 1.5, '2', null].map((qty) => [main, [line80({ qty })], LESS]),
+    [main, [line85(), line80({ qty: both.qty + 1 })], LESS], [alt, [l('Gone')], LESS], [alt, [l('Alone', 4)], LESS],
+  ]) assert.equal((await refused(400, order({ items }), { dev })).json.error, want, JSON.stringify(items));
+  // Accepted as before: the whole stock, and every line in stock.
+  for (const items of [[line80({ qty: both.qty })], [line80(), line85()]]) assert.equal((await post(order({ items }))).status, 200);
+});
+
 await test('a tampered priceEach and product text are ignored: the mails show the server price and name', async () => {
   const r = await post(order({ email: 'cheap@buyers.test', items: [line80({ priceEach: 0.01, name: '  ' + both.name.trim() + '   ', extra: 'CLIENTTEXT http://evil.example' })] }));
   assert.equal(r.status, 200);

@@ -125,6 +125,8 @@ div.thumb{background:var(--paper)}
 .cart .total{display:block;border:0;font-weight:700}
 .cart small{display:block;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
 .cart-empty{color:var(--muted);margin:.75rem 0 0}
+.changed{margin:.75rem 0 0;padding:.6rem .9rem;background:var(--sheet);border-radius:.6rem;font-weight:600}
+.changed span{display:block;overflow-wrap:anywhere}
 .cart{margin-top:.75rem}
 .hint{margin:.75rem 0 0;color:var(--muted);font-size:.9rem}
 .cart:empty + .hint{display:none}
@@ -200,6 +202,7 @@ footer p{margin:0}
     <section id="order" aria-labelledby="order-h">
       <div>
         <h2 id="order-h">Your order</h2>
+        <p class="changed" id="changed" hidden></p>
         <p class="cart-empty" id="cart-empty">Nothing picked yet. Use the + buttons on the products above.</p>
         <ul class="cart" id="cart"></ul>
         <p class="hint">To change a quantity, use the − and + on the product above.</p>
@@ -287,13 +290,20 @@ const setQty = (it, v) => { it.picked = Math.max(0, Math.min(it.qty, Math.floor(
 // Picks survive a reload in this browser tab: list, product and quantity only, never who is ordering. Storage can be blocked, so each use may fail quietly.
 const savePicks = () => { try { sessionStorage.setItem('picks', JSON.stringify(picked().map(({ portfolio, item }) => [portfolio, item.name, item.picked]))); } catch {} };
 const clearPicks = () => { try { sessionStorage.removeItem('picks'); } catch {} };
+// A saved pick that is gone from the list, or above its stock now, is named in one line by the order.
 const loadPicks = () => {
+  const changed = [];
   try {
     for (const [list, name, qty] of JSON.parse(sessionStorage.getItem('picks')) || []) {
       const same = portfolios.find((p) => p.name === list)?.items.filter((i) => i.name === name) || [];
-      if (same.length === 1) setQty(same[0], qty); // two products with one name: no telling which was picked, so neither is
+      if (same.length === 1) { // two products with one name: no telling which was picked, so neither is
+        setQty(same[0], qty);
+        if (Math.floor(qty) > same[0].qty) changed.push('Only ' + same[0].qty + ' left: ' + name);
+      } else if (!same.length && typeof name === 'string' && qty >= 1) changed.push('No longer in stock: ' + name);
     }
   } catch {}
+  $('changed').replaceChildren(...changed.map((t) => el('span', { textContent: t })));
+  $('changed').hidden = !changed.length;
 };
 
 // Built once per loaded list. A rebuild while a tab is being pressed would swallow that press.
