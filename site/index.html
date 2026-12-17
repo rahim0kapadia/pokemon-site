@@ -73,7 +73,9 @@ div.thumb{background:var(--paper)}
 .stock{display:inline-block;margin-top:.5rem;padding:.05rem .45rem;border:1.5px solid var(--ink);border-radius:.35rem;font-size:.8rem;font-weight:650}
 .price{margin-top:.55rem;font-size:1.65rem;line-height:1;font-variant-numeric:tabular-nums}
 .price small{display:block;margin-top:.3rem;color:var(--muted);font:400 .85rem/1.3 var(--font);font-stretch:100%;letter-spacing:0}
-.mkt{font-size:.78rem;font-variant-numeric:tabular-nums}
+.mkt{margin-top:.6rem;max-width:16rem;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.mkt div{display:flex;justify-content:space-between;gap:1rem;padding:.1rem 0}
+.mkt div:last-child{margin-top:.15rem;padding-top:.25rem;border-top:1px solid var(--line);color:var(--ink);font-weight:650}
 .step{grid-area:step;display:grid;grid-template-columns:2.9rem minmax(2.5rem,1fr) 2.9rem;align-self:end;max-width:12rem}
 .step button{height:2.9rem;border:1.5px solid var(--ink);background:var(--sheet);color:var(--ink);font:700 1.35rem/1 var(--font);cursor:pointer;transition:background-color .15s,transform .1s}
 .step button:hover:not(:disabled){background:var(--ink);color:#fff}
@@ -270,10 +272,11 @@ function renderPanel() {
     if (it.image) img.onerror = () => img.replaceWith(el('div', { className: 'thumb' }));
     const info = el('div', { className: 'info' }, el('div', { className: 'name', textContent: it.name }));
     if (it.set) info.append(el('div', { className: 'meta', textContent: it.set }));
+    const line = (label, value) => el('div', {}, el('span', { textContent: label }), el('span', { textContent: money(value) }));
     if (SHOW_PRICE) info.append(
+      el('div', { className: 'mkt' }, line('Collectr market', num(it.market)), line('TCG market', num(it.tcg)), line('Average', it.average)),
       el('div', { className: 'price' }, each(it.price),
-        el('small', { textContent: it.average == null ? 'No market price yet' : p.label + ' of the ' + money(it.average) + ' average market' })),
-      el('div', { className: 'meta mkt', textContent: 'Collectr ' + money(num(it.market)) + ', TCGplayer ' + money(num(it.tcg)) }));
+        el('small', { textContent: it.average == null ? 'No market price yet' : p.label + ' of average' })));
     info.append(el('div', { className: 'stock', textContent: it.qty + ' in stock' }));
 
     const input = el('input', { type: 'number', min: 0, max: it.qty, value: it.picked, inputMode: 'numeric' });
