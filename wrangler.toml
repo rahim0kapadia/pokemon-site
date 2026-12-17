@@ -1,0 +1,10 @@
+# Cloudflare Pages: the page (site/) and the order function (functions/api/order.js) ship in one deploy.
+# No secret here: SMTP_USER, SMTP_PASS and ORDER_TO are Pages secrets (see README.md).
+name = "pokemon-store"
+pages_build_output_dir = "./site"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pokemon-store-rate"
+database_id = "00000000-0000-0000-0000-000000000000"

@@ -1,2 +1,59 @@
-# pokemon-site
-Pokemon sealed-product portfolio snapshot
+# pokemon-store
+
+The order page for Pokemon products and its order-mail function, as one Cloudflare Pages project.
+
+- `site/index.html`: the page, edited by hand here (it is the source; its `ORDER_ENDPOINT` is `/api/order`). `site/snapshot.json`: products, stock and market prices. The page fetches it and the function imports it, so one deploy serves both from the same file.
+- `functions/api/order.js`: `POST /api/order`. Checks the order against the snapshot, computes the prices itself, mails the order to the owner and, when the buyer gave an email, a plain-text confirmation to the buyer. Mail goes out by SMTP with TLS from the first byte.
+- `schema.sql`: the D1 table behind the limits (5 orders per IP per hour, 3 per buyer email per day, 100 per day in total).
+- `wrangler.toml`: project name, the published folder, the D1 binding. No secret.
+- `scripts/refresh-snapshot.mjs`: copies a new snapshot to `site/snapshot.json` (`node scripts/refresh-snapshot.mjs [snapshot.json]`). The source is the argument, else `SNAPSHOT_FROM`, else `/home/dev/scratch/pokemon-site-1213/collectr/snapshot.json`; it fails, leaving `site/snapshot.json` as it was, if that file is missing, is not valid JSON, has no `portfolios` list or has 0 product rows. A price refresh is: run it, test, deploy. The tests read only `site/snapshot.json`.
+
+## Test
+
+```
+npm ci
+npm test
+```
+
+`npm test` runs `test/price.test.mjs` (the page's price functions and allow-list, read from `site/index.html`), `test/refresh-snapshot.test.mjs` (the refresh script refuses an empty or broken snapshot and leaves its target unchanged; the target is a temp copy), `test/order.test.mjs` (the function under `wrangler pages dev` with a local D1 and a local SMTP catcher that speaks TLS with a certificate made for the run) and `test/e2e.mjs` (the page in a headless browser at 390 px, one order, both mails printed). No request leaves 127.0.0.1 and no real mail is sent. `openssl` must be on the path.
+
+Requirements for the end-to-end test: Playwright, which is on purpose not a dependency here. `test/e2e.mjs` loads it from this project if installed, else from the folder in `PLAYWRIGHT_FROM` (default `/home/dev/qa/`). When it is not found, `npm test` prints `e2e: Playwright not found. Set PLAYWRIGHT_FROM to a folder that has it installed.` and exits non-zero: the browser run is never skipped as a pass.
+
+## Settings (Pages project, production)
+
+| Name | Kind | Holds |
+|---|---|---|
+| `SMTP_USER` | secret | the mailbox login |
+| `SMTP_PASS` | secret | the mailbox password |
+| `ORDER_TO` | secret | the address orders are mailed to |
+| `SMTP_HOST` | optional | default `smtp.ionos.com` |
+| `SMTP_PORT` | optional | default `465` (TLS from the start; there is no other mode) |
+
+Until all three secrets are set the function answers `500 {"ok":false,"error":"Order mail is not set up"}` and sends nothing.
+
+`SMTP_USER` and `ORDER_TO` are set from a checkout with wrangler; each command asks for the value, which is never on the command line or in a file here:
+
+```
+npx wrangler pages secret put SMTP_USER --project-name pokemon-store
+npx wrangler pages secret put ORDER_TO --project-name pokemon-store
+```
+
+`SMTP_PASS` is set by the owner alone, in the Cloudflare dashboard, and by nobody else. In order:
+
+1. Secret: dashboard > Workers & Pages (https://dash.cloudflare.com/?to=/:account/workers-and-pages) > the project `pokemon-store` > Settings > Variables and Secrets > Add. Environment: Production. Name `SMTP_PASS`, the value, select Encrypt, Save.
+2. Custom domain, same visit: the project > Custom domains > Set up a custom domain > the site's domain > Continue.
+3. The CNAME at the DNS provider: host `pokemon`, value the project's pages.dev subdomain.
+4. A new deploy (`npx wrangler pages deploy --branch main` from a checkout of main). A secret takes effect only in a deployment made after it was set: "When setting secrets with Wrangler or in the Cloudflare dashboard, it needs to be done before a deployment that uses those secrets." (https://developers.cloudflare.com/pages/functions/bindings/)
+
+## Deploy
+
+With `CLOUDFLARE_EMAIL`, `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` in the environment of the command (never in a file of this repo):
+
+```
+npx wrangler pages project create pokemon-store --production-branch main   # once
+npx wrangler d1 create pokemon-store-rate                                  # once; put its id in wrangler.toml
+npx wrangler d1 execute pokemon-store-rate --remote --file schema.sql      # once, BEFORE the first deploy
+npx wrangler pages deploy --branch main                                    # every release, from a checkout of main
+```
+
+The real `database_id` must be in `wrangler.toml` and `schema.sql` must be applied before the first `wrangler pages deploy`. A function whose database is missing or has no table still mails every order to the owner, but applies no limit and sends no buyer confirmation.

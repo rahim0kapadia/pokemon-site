@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Order Pokemon products from Rahim</title>
+<meta name="description" content="Pick the Pokemon products and quantities you want. Rahim calls you to confirm, then delivers and takes payment in person.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#14213d; --paper:#eef2f9; --sheet:#fff; --line:#d3dbe8;
+  --volt:#ffcb05; --volt-soft:#fff6cc; --red:#c62b0a; --muted:#51607a;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 var(--body);padding-bottom:5.5rem}
+[hidden]{display:none!important}
+.wrap{max-width:46rem;margin:0 auto;padding:0 1rem}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+
+header{background:var(--ink);color:#fff;padding:1.75rem 0 3.25rem}
+h1{font:800 clamp(2rem,9vw,3.4rem)/.95 var(--display);margin:0 0 .9rem;letter-spacing:-.02em}
+header p{margin:0;max-width:34rem;color:#dbe3f2}
+header strong{color:var(--volt);white-space:nowrap}
+
+.tabs{display:flex;gap:.4rem;margin-top:-2.4rem;position:sticky;top:0;z-index:5;padding-top:.4rem;background:linear-gradient(var(--ink) 2.75rem,transparent 0)}
+.tab{flex:1;min-height:3rem;padding:.5rem .6rem;border:0;border-radius:.7rem .7rem 0 0;background:#314061;color:#fff;font:500 1rem/1.15 var(--display);cursor:pointer}
+.tab[aria-selected=true]{background:var(--sheet);color:var(--ink);font-weight:800}
+.tab .n{display:inline-block;min-width:1.5rem;margin-left:.3rem;padding:.05rem .4rem;border-radius:1rem;background:var(--volt);color:var(--ink);font-size:.8rem;font-weight:800}
+
+.sheet{background:var(--sheet);border-radius:0 0 .7rem .7rem;padding:.25rem 0}
+.asof{margin:.6rem 1rem;color:var(--muted);font-size:.875rem}
+.empty{padding:2.5rem 1rem;text-align:center;color:var(--muted)}
+ul{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:3.5rem 1fr auto;gap:.75rem;align-items:center;padding:.7rem 1rem;border-top:1px solid var(--line);border-left:.35rem solid transparent}
+.row.picked{background:var(--volt-soft);border-left-color:var(--volt)}
+.thumb{width:3.5rem;height:3.5rem;border-radius:.4rem;background:var(--paper);object-fit:contain}
+.name{font-weight:600;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:.875rem}
+.mkt{display:flex;flex-wrap:wrap;gap:0 .75rem}
+.mkt span{white-space:nowrap}
+.price{margin-top:.15rem;color:var(--ink);font:800 1.2rem/1.2 var(--display)}
+.price small{color:var(--muted);font:400 .875rem var(--body);white-space:nowrap}
+.step{display:flex;align-items:center}
+.step button{width:2.75rem;height:2.75rem;border:1.5px solid var(--ink);background:var(--sheet);color:var(--ink);font:800 1.3rem/1 var(--display);cursor:pointer}
+.step button:first-child{border-radius:.6rem 0 0 .6rem}
+.step button:last-child{border-radius:0 .6rem .6rem 0}
+.step button:disabled{opacity:.3;cursor:default}
+.step input{width:2.9rem;height:2.75rem;border:1.5px solid var(--ink);border-width:1.5px 0;border-radius:0;text-align:center;font:600 1rem var(--body);color:var(--ink);background:var(--sheet);-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none}
+
+#order{margin-top:1.5rem;background:var(--sheet);border-radius:.7rem;padding:1.25rem 1rem 1.5rem}
+h2{font:800 1.6rem/1.1 var(--display);margin:0 0 .75rem}
+.cart li{display:flex;justify-content:space-between;gap:1rem;padding:.4rem 0;border-bottom:1px dashed var(--line)}
+.cart .q{font-weight:700;white-space:nowrap}
+.cart small{display:block;color:var(--muted)}
+.cart-empty{color:var(--muted);margin:0 0 1rem}
+form{display:grid;gap:.9rem;margin-top:1.25rem}
+label{display:block;font-weight:600}
+label input,label textarea{display:block;margin-top:.3rem}
+label span{font-weight:400;color:var(--muted)}
+input[type=text],input[type=tel],input[type=email],textarea{font:inherit;color:inherit;padding:.7rem .75rem;border:1.5px solid var(--ink);border-radius:.6rem;background:var(--sheet);width:100%}
+.call{margin:0;padding:.8rem .9rem;border-left:.35rem solid var(--volt);background:var(--volt-soft);border-radius:0 .6rem .6rem 0}
+.go{min-height:3.25rem;border:0;border-radius:.7rem;background:var(--volt);color:var(--ink);font:800 1.15rem var(--display);cursor:pointer}
+.go:disabled{background:var(--line);color:var(--muted);cursor:default}
+.err{margin:0;color:var(--red);font-weight:600}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--ink);color:#fff;padding:.7rem 0}
+.bar .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.bar a{background:var(--volt);color:var(--ink);font:800 1rem var(--display);text-decoration:none;padding:.7rem 1rem;border-radius:.6rem;white-space:nowrap}
+
+#thanks{background:var(--sheet);border-radius:.7rem;padding:1.5rem 1rem;margin-top:1.5rem}
+#thanks h2{font-size:2.2rem}
+#thanks .call{margin:1rem 0}
+@media (max-width:30rem){
+  .row{grid-template-columns:3.5rem 1fr;row-gap:.5rem}
+  .row .step{grid-column:2;justify-self:end}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Order Pokemon products from Rahim</h1>
+    <p>Pick the products and quantities you want. Rahim calls you from <strong>(650) 484-6374</strong> to confirm, then delivers and takes payment in person.</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="shop">
+    <div class="tabs" role="tablist" aria-label="Portfolios" id="tabs"></div>
+    <div class="sheet" role="tabpanel" id="panel">
+      <p class="empty" id="status">Loading the product list…</p>
+    </div>
+
+    <section id="order" aria-labelledby="order-h">
+      <h2 id="order-h">Your order</h2>
+      <p class="cart-empty" id="cart-empty">Nothing picked yet. Use the + buttons above.</p>
+      <ul class="cart" id="cart"></ul>
+      <form id="form" novalidate>
+        <label>Name <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
+        <label>Phone number <input type="tel" name="phone" autocomplete="tel" inputmode="tel" required maxlength="25"></label>
+        <label>Email <span>(optional, for a confirmation of your order)</span> <input type="email" name="email" autocomplete="email" inputmode="email" maxlength="120"></label>
+        <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+        <label>Note <span>(optional)</span> <textarea name="note" rows="3" maxlength="500"></textarea></label>
+        <p class="call">Rahim will call you from (650) 484-6374 to confirm your order before delivery. Delivery and payment are in person.</p>
+        <p class="err" id="err" role="alert" hidden></p>
+        <button class="go" id="go" type="submit">Send order</button>
+      </form>
+    </section>
+  </div>
+
+  <section id="thanks" hidden aria-labelledby="thanks-h">
+    <h2 id="thanks-h" tabindex="-1">Order sent</h2>
+    <p id="thanks-name"></p>
+    <p id="thanks-mail" hidden></p>
+    <p class="call">Rahim will call you from (650) 484-6374 to confirm your order before delivery. Delivery and payment are in person.</p>
+    <ul class="cart" id="thanks-cart"></ul>
+  </section>
+</main>
+
+<div class="bar" id="bar" hidden>
+  <div class="wrap"><span id="bar-text"></span><a href="#order">Review order</a></div>
+</div>
+
+<script>
+// ---- Settings ----
+// Allow-list: no other Collectr portfolio renders. rate = the share of the average market (Collectr and TCGplayer) that is the price on that tab.
+const PORTFOLIOS = [
+  { name: 'Pops min 80%', label: '80%', rate: 0.80 },
+  { name: 'Pops min 85%', label: '85%', rate: 0.85 },
+];
+const SHOW_PRICE = true;    // false hides every price
+const ORDER_ENDPOINT = '/api/order';  // URL of the order function: accepts the JSON below and answers 200 { "ok": true }
+
+// The one place that decides how an order reaches Rahim. Swap the body to change the delivery method.
+// order = { name, phone, email, note, website, items: [{ tab, portfolio, name, qty, priceEach }] }. Sent only on 200 { "ok": true }.
+async function sendOrder(order) {
+  const r = await fetch(ORDER_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(order),
+  });
+  const answer = await r.json().catch(() => ({}));
+  if (r.status !== 200 || answer.ok !== true) {
+    // The function's own reason, when it gave one, is what the buyer reads.
+    throw Object.assign(new Error('HTTP ' + r.status), { shown: answer && typeof answer.error === 'string' ? answer.error.slice(0, 200) : '' });
+  }
+}
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids);
+  return n;
+};
+const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
+// Average = mean of the Collectr and TCGplayer markets; Collectr alone when TCGplayer has none; null (a dash) without Collectr.
+const averageOf = (market, tcg) => (num(market) == null ? null : num(tcg) == null ? market : (market + tcg) / 2);
+// Price = the unrounded average x the tab's rate, rounded to the cent; null (a dash) when there is no average.
+// The one rounding every shown amount goes through: half-up to the cent (24.135 is $24.14; the float is 24.134999...).
+const cent = (n) => Math.round(n * 100 + 1e-9) / 100;
+const priceOf = (average, rate) => (num(average) == null ? null : cent(average * rate));
+const money = (n) => (n == null ? '—' : '$' + cent(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+const each = (price) => (price == null ? '—' : money(price) + ' each');
+
+let portfolios = [];      // [{name, items:[{name, qty, market, image, set, picked}]}]
+let active = 0;
+let asOf = '';
+let tcgAsOf = '';
+
+const picked = () => portfolios.flatMap((p) => p.items.filter((i) => i.picked > 0).map((i) => ({ portfolio: p.name, label: p.label, item: i })));
+
+function renderTabs() {
+  $('tabs').replaceChildren(...portfolios.map((p, i) => {
+    const count = p.items.reduce((s, it) => s + it.picked, 0);
+    const b = el('button', { className: 'tab', type: 'button', role: 'tab' }, p.label);
+    b.setAttribute('aria-selected', i === active);
+    b.setAttribute('aria-controls', 'panel');
+    if (count) b.append(el('span', { className: 'n', textContent: count, title: count + ' picked' }));
+    b.onclick = () => { active = i; renderTabs(); renderPanel(); };
+    return b;
+  }));
+}
+
+function renderPanel() {
+  const p = portfolios[active];
+  if (!p || !p.items.length) {
+    $('panel').replaceChildren(el('p', { className: 'empty', textContent: 'The product list is not here yet.' }));
+    return;
+  }
+  const list = el('ul');
+  p.items.forEach((it) => {
+    const img = it.image
+      ? el('img', { className: 'thumb', src: it.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
+      : el('div', { className: 'thumb' });
+    if (it.image) img.onerror = () => img.replaceWith(el('div', { className: 'thumb' }));
+    const meta = el('div', { className: 'meta' }, 'Rahim has ' + it.qty);
+    if (it.set) meta.prepend(it.set + ', ');
+    const info = el('div', {}, el('div', { className: 'name', textContent: it.name }), meta);
+    if (SHOW_PRICE) info.append(
+      el('div', { className: 'meta mkt' }, el('span', { textContent: 'Collectr ' + money(num(it.market)) }),
+        el('span', { textContent: 'TCGplayer ' + money(num(it.tcg)) }), el('span', { textContent: 'Average ' + money(it.average) })),
+      el('div', { className: 'price' }, each(it.price), ' ', el('small', { textContent: p.label + ' of average' })));
+
+    const input = el('input', { type: 'number', min: 0, max: it.qty, value: it.picked, inputMode: 'numeric' });
+    input.setAttribute('aria-label', 'Quantity of ' + it.name);
+    const minus = el('button', { type: 'button', textContent: '−' });
+    minus.setAttribute('aria-label', 'One less ' + it.name);
+    const plus = el('button', { type: 'button', textContent: '+' });
+    plus.setAttribute('aria-label', 'One more ' + it.name);
+    const row = el('li', { className: 'row' }, img, info,
+      el('div', { className: 'step' }, minus, input, plus));
+
+    const paint = () => {
+      input.value = it.picked;
+      minus.disabled = it.picked === 0;
+      plus.disabled = it.picked === it.qty;
+      row.classList.toggle('picked', it.picked > 0);
+    };
+    const set = (v) => {
+      it.picked = Math.max(0, Math.min(it.qty, Math.floor(Number(v)) || 0)); // cap at what Rahim has
+      paint(); renderTabs(); renderCart();
+    };
+    minus.onclick = () => set(it.picked - 1);
+    plus.onclick = () => set(it.picked + 1);
+    input.onchange = () => set(input.value);
+    paint();
+    list.append(row);
+  });
+  $('panel').replaceChildren(el('p', { className: 'asof', textContent: 'Stock as of ' + asOf + (SHOW_PRICE && tcgAsOf ? '. TCGplayer prices as of ' + tcgAsOf : '') }), list);
+}
+
+function cartRows() {
+  return picked().map(({ label, item }) => el('li', {},
+    el('div', {}, item.name, el('small', { textContent: label + ' tab' + (SHOW_PRICE ? ', ' + each(item.price) : '') })),
+    el('span', { className: 'q', textContent: '× ' + item.picked })));
+}
+
+function renderCart() {
+  const rows = picked();
+  const units = rows.reduce((s, r) => s + r.item.picked, 0);
+  $('cart').replaceChildren(...cartRows());
+  $('cart-empty').hidden = rows.length > 0;
+  $('bar').hidden = rows.length === 0;
+  $('bar-text').textContent = units + (units === 1 ? ' item' : ' items') + ' picked';
+}
+
+function fail(msg) { $('err').textContent = msg; $('err').hidden = false; }
+// The order function's name rule (it checks again): letters, numbers, spaces and ' . , - ( ) & / # + ! with no link or address.
+const nameOk = (s) => { s = s.normalize('NFKC'); return /^[\p{L}\p{M}\p{Nd} '\u2019.,\-()&\/#+!]+$/u.test(s) && !/:\/\/|www\.|@|\.\p{L}{2,}/iu.test(s); };
+
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  $('err').hidden = true;
+  const f = e.target.elements;
+  const name = f.name.value.trim(), phone = f.phone.value.trim(), email = f.email.value.trim(), note = f.note.value.trim();
+  const rows = picked();
+  if (!rows.length) return fail('Pick at least one product before you send the order.');
+  if (!name) { f.name.focus(); return fail('Enter your name.'); }
+  if (!nameOk(name)) { f.name.focus(); return fail("Name: use letters, numbers, spaces and ' . , - ( ) & / # + ! only, with no link or email address in it."); }
+  if (phone.replace(/\D/g, '').length < 10) { f.phone.focus(); return fail('Enter a phone number with area code, so Rahim can call you.'); }
+  if (email && !/^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(email)) { f.email.focus(); return fail('Check the email address, or leave it empty.'); }
+  if (!ORDER_ENDPOINT) return fail('Online orders are not open yet. Your order was not sent.');
+
+  const items = rows.map(({ portfolio, label, item }) => ({ tab: label, portfolio, name: item.name, qty: item.picked, priceEach: SHOW_PRICE ? item.price : null }));
+  const order = { name, phone, email, note, website: f.website.value, items };
+  $('go').disabled = true; $('go').textContent = 'Sending…';
+  try {
+    await sendOrder(order);
+  } catch (x) {
+    $('go').disabled = false; $('go').textContent = 'Send order';
+    return fail(x.shown ? 'Your order was not sent. ' + x.shown : 'Your order was not sent. Check your connection and send it again.');
+  }
+  $('thanks-name').textContent = 'Thank you, ' + name + '.';
+  $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
+  $('thanks-mail').hidden = !email;
+  $('thanks-cart').replaceChildren(...cartRows());
+  $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
+  $('thanks-h').focus(); scrollTo(0, 0);
+};
+
+fetch('snapshot.json', { cache: 'no-cache' })
+  .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then((data) => {
+    asOf = data.asOf || '';
+    tcgAsOf = data.tcgAsOf || '';
+    const norm = (s) => String(s).trim().toLowerCase();
+    portfolios = PORTFOLIOS.map((want) => {
+      const found = (data.portfolios || []).find((p) => norm(p.name) === norm(want.name));
+      const items = ((found && found.items) || []).filter((i) => i.qty > 0)
+        .map((i) => {
+          const average = averageOf(i.market, i.tcg);
+          return { ...i, name: String(i.name).trim(), average, price: priceOf(average, want.rate), picked: 0 };
+        });
+      return { ...want, items };
+    });
+    renderTabs(); renderPanel(); renderCart();
+  })
+  .catch(() => { $('status').textContent = 'The product list did not load. Reload the page.'; });
+</script>
+</body>
+</html>

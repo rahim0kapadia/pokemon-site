@@ -1,0 +1,489 @@
+{
+ "asOf": "2026-12-17 01:29 UTC",
+ "tcgAsOf": "2026-12-17 01:40 UTC",
+ "portfolios": [
+  {
+   "name": "Pops min 80%",
+   "items": [
+    {
+     "name": "Ascended Heroes Focused Fighters Premium Collection (Sam's Club) ",
+     "qty": 1,
+     "market": 169.75,
+     "image": "https://public.getcollectr.com/public-assets/products/product_706959.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Ascended Heroes",
+     "variant": "Normal",
+     "tcg": 169.75,
+     "tcgUrl": "https://www.tcgplayer.com/product/706959",
+     "tcgName": "Ascended Heroes Focused Fighters Premium Collection (Sam's Club)"
+    },
+    {
+     "name": "Ascended Heroes Elite Trainer Box and Pokeball (Sam's Club) ",
+     "qty": 2,
+     "market": 137.79,
+     "image": "https://public.getcollectr.com/public-assets/products/product_723301.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 137.54,
+     "tcgUrl": "https://www.tcgplayer.com/product/723301",
+     "tcgName": "Ascended Heroes Elite Trainer Box and Pokeball (Sam's Club)"
+    },
+    {
+     "name": "30th Celebration Elite Trainer Box ",
+     "qty": 6,
+     "market": 122.07,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704143.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 119.19,
+     "tcgUrl": "https://www.tcgplayer.com/product/704143",
+     "tcgName": "30th Celebration Elite Trainer Box"
+    },
+    {
+     "name": "Chaos Rising Pokemon Center Elite Trainer Box ",
+     "qty": 3,
+     "market": 113.38,
+     "image": "https://public.getcollectr.com/public-assets/products/product_684452.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Chaos Rising",
+     "variant": "Normal",
+     "tcg": 113.54,
+     "tcgUrl": "https://www.tcgplayer.com/product/684452",
+     "tcgName": "Chaos Rising Pokemon Center Elite Trainer Box"
+    },
+    {
+     "name": "Unova Heavy Hitters Premium Collection ",
+     "qty": 2,
+     "market": 111.49,
+     "image": "https://public.getcollectr.com/public-assets/products/product_668632.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Black Bolt",
+     "variant": "Normal",
+     "tcg": 108.44,
+     "tcgUrl": "https://www.tcgplayer.com/product/668632",
+     "tcgName": "Unova Heavy Hitters Premium Collection"
+    },
+    {
+     "name": "Pitch Black Pokemon Center Elite Trainer Box (Exclusive) ",
+     "qty": 3,
+     "market": 111.39,
+     "image": "https://public.getcollectr.com/public-assets/products/product_692949.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Pitch Black",
+     "variant": "Normal",
+     "tcg": 111.12,
+     "tcgUrl": "https://www.tcgplayer.com/product/692949",
+     "tcgName": "Pitch Black Pokemon Center Elite Trainer Box (Exclusive)"
+    },
+    {
+     "name": "Destined Rivals Elite Trainer Box ",
+     "qty": 1,
+     "market": 110.2,
+     "image": "https://public.getcollectr.com/public-assets/products/product_624676.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Destined Rivals",
+     "variant": "Normal",
+     "tcg": 111.78,
+     "tcgUrl": "https://www.tcgplayer.com/product/624676",
+     "tcgName": "Destined Rivals Elite Trainer Box"
+    },
+    {
+     "name": "30th Celebration Ditto Premium Collection ",
+     "qty": 1,
+     "market": 79.95,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704189.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 79.2,
+     "tcgUrl": "https://www.tcgplayer.com/product/704189",
+     "tcgName": "30th Celebration Ditto Premium Collection"
+    },
+    {
+     "name": "Delta Reign Elite Trainer Box ",
+     "qty": 3,
+     "market": 69.44,
+     "image": "https://public.getcollectr.com/public-assets/products/product_712102.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Delta Reign",
+     "variant": "Normal",
+     "tcg": 66.9,
+     "tcgUrl": "https://www.tcgplayer.com/product/712102",
+     "tcgName": "Delta Reign Elite Trainer Box"
+    },
+    {
+     "name": "30th Celebration Booster Bundle ",
+     "qty": 15,
+     "market": 63.25,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704171.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 59.55,
+     "tcgUrl": "https://www.tcgplayer.com/product/704171",
+     "tcgName": "30th Celebration Booster Bundle"
+    },
+    {
+     "name": "Perfect Order Elite Trainer Box ",
+     "qty": 4,
+     "market": 62.93,
+     "image": "https://public.getcollectr.com/public-assets/products/product_672401.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Perfect Order",
+     "variant": "Normal",
+     "tcg": 63.23,
+     "tcgUrl": "https://www.tcgplayer.com/product/672401",
+     "tcgName": "Perfect Order Elite Trainer Box"
+    },
+    {
+     "name": "Cynthia's Garchomp ex Premium Collection ",
+     "qty": 2,
+     "market": 53.78,
+     "image": "https://public.getcollectr.com/public-assets/products/product_625952.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 53.57,
+     "tcgUrl": "https://www.tcgplayer.com/product/625952",
+     "tcgName": "Cynthia's Garchomp ex Premium Collection"
+    },
+    {
+     "name": "Iono’s Bellibolt ex Premium Collection ",
+     "qty": 1,
+     "market": 49.11,
+     "image": "https://public.getcollectr.com/public-assets/products/product_616304.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 48.75,
+     "tcgUrl": "https://www.tcgplayer.com/product/616304",
+     "tcgName": "Iono’s Bellibolt ex Premium Collection"
+    },
+    {
+     "name": "30th Celebration Sylveon ex Box ",
+     "qty": 2,
+     "market": 47.28,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704155.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 46.74,
+     "tcgUrl": "https://www.tcgplayer.com/product/704155",
+     "tcgName": "30th Celebration Sylveon ex Box"
+    },
+    {
+     "name": "30th Celebration Figure Collection [Mewtwo] ",
+     "qty": 2,
+     "market": 45.17,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704194.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 48.9,
+     "tcgUrl": "https://www.tcgplayer.com/product/704194",
+     "tcgName": "30th Celebration Figure Collection [Mewtwo]"
+    },
+    {
+     "name": "Mega Zygarde ex Premium Collection ",
+     "qty": 2,
+     "market": 44.42,
+     "image": "https://public.getcollectr.com/public-assets/products/product_682939.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 44.35,
+     "tcgUrl": "https://www.tcgplayer.com/product/682939",
+     "tcgName": "Mega Zygarde ex Premium Collection"
+    },
+    {
+     "name": "30th Celebration Greninja ex Box ",
+     "qty": 3,
+     "market": 43.93,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704168.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 43.98,
+     "tcgUrl": "https://www.tcgplayer.com/product/704168",
+     "tcgName": "30th Celebration Greninja ex Box"
+    },
+    {
+     "name": "Charizard ex Special Collection ",
+     "qty": 4,
+     "market": 40.53,
+     "image": "https://public.getcollectr.com/public-assets/products/product_616305.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 41.32,
+     "tcgUrl": "https://www.tcgplayer.com/product/616305",
+     "tcgName": "Charizard ex Special Collection"
+    },
+    {
+     "name": "Delta Reign Booster Bundle ",
+     "qty": 9,
+     "market": 39.62,
+     "image": "https://public.getcollectr.com/public-assets/products/product_712097.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Delta Reign",
+     "variant": "Normal",
+     "tcg": 38.57,
+     "tcgUrl": "https://www.tcgplayer.com/product/712097",
+     "tcgName": "Delta Reign Booster Bundle"
+    },
+    {
+     "name": "30th Celebration Tin [Greninja ex] ",
+     "qty": 5,
+     "market": 36.31,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704150.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 36.4,
+     "tcgUrl": "https://www.tcgplayer.com/product/704150",
+     "tcgName": "30th Celebration ex Tin [Greninja ex] (International Version)"
+    },
+    {
+     "name": "Perfect Order Booster Bundle ",
+     "qty": 8,
+     "market": 36.01,
+     "image": "https://public.getcollectr.com/public-assets/products/product_672396.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Perfect Order",
+     "variant": "Normal",
+     "tcg": 35.09,
+     "tcgUrl": "https://www.tcgplayer.com/product/672396",
+     "tcgName": "Perfect Order Booster Bundle"
+    },
+    {
+     "name": "30th Celebration Tin [Sylveon ex] ",
+     "qty": 4,
+     "market": 35.98,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704149.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 36,
+     "tcgUrl": "https://www.tcgplayer.com/product/704149",
+     "tcgName": "30th Celebration ex Tin [Sylveon ex] (International Version)"
+    },
+    {
+     "name": "Unova Poster Collection ",
+     "qty": 2,
+     "market": 35.21,
+     "image": "https://public.getcollectr.com/public-assets/products/product_630612.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Black Bolt",
+     "variant": "Normal",
+     "tcg": 34.09,
+     "tcgUrl": "https://www.tcgplayer.com/product/630612",
+     "tcgName": "Unova Poster Collection"
+    },
+    {
+     "name": "Hop's Zacian ex Box ",
+     "qty": 2,
+     "market": 32.19,
+     "image": "https://public.getcollectr.com/public-assets/products/product_616303.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 32.19,
+     "tcgUrl": "https://www.tcgplayer.com/product/616303",
+     "tcgName": "Hop's Zacian ex Box"
+    },
+    {
+     "name": "30th Celebration Poster Collection ",
+     "qty": 3,
+     "market": 25.78,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704153.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 27.51,
+     "tcgUrl": "https://www.tcgplayer.com/product/704153",
+     "tcgName": "30th Celebration Poster Collection"
+    },
+    {
+     "name": "Mega Forces Tin [Mega Dragonite ex] ",
+     "qty": 2,
+     "market": 24.31,
+     "image": "https://public.getcollectr.com/public-assets/products/product_702505.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 23.33,
+     "tcgUrl": "https://www.tcgplayer.com/product/702505",
+     "tcgName": "Mega Forces Tin [Mega Dragonite ex]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Umbreon] ",
+     "qty": 1,
+     "market": 24.15,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704182.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 24.31,
+     "tcgUrl": "https://www.tcgplayer.com/product/704182",
+     "tcgName": "30th Celebration Mini Tin [Umbreon]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Espeon] ",
+     "qty": 2,
+     "market": 24.15,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704176.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 24.12,
+     "tcgUrl": "https://www.tcgplayer.com/product/704176",
+     "tcgName": "30th Celebration Mini Tin [Espeon]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Mewtwo] ",
+     "qty": 4,
+     "market": 22.99,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704183.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 22.73,
+     "tcgUrl": "https://www.tcgplayer.com/product/704183",
+     "tcgName": "30th Celebration Mini Tin [Mewtwo]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Mew] ",
+     "qty": 4,
+     "market": 22.87,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704178.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 22.87,
+     "tcgUrl": "https://www.tcgplayer.com/product/704178",
+     "tcgName": "30th Celebration Mini Tin [Mew]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Zapdos] ",
+     "qty": 1,
+     "market": 22.19,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704181.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 22.15,
+     "tcgUrl": "https://www.tcgplayer.com/product/704181",
+     "tcgName": "30th Celebration Mini Tin [Zapdos]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Moltres] ",
+     "qty": 4,
+     "market": 22.17,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704180.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 22.05,
+     "tcgUrl": "https://www.tcgplayer.com/product/704180",
+     "tcgName": "30th Celebration Mini Tin [Moltres]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Lapras] ",
+     "qty": 4,
+     "market": 22.08,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704179.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 21.83,
+     "tcgUrl": "https://www.tcgplayer.com/product/704179",
+     "tcgName": "30th Celebration Mini Tin [Lapras]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Night Pikachu] ",
+     "qty": 2,
+     "market": 22.04,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704184.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 22.08,
+     "tcgUrl": "https://www.tcgplayer.com/product/704184",
+     "tcgName": "30th Celebration Mini Tin [Night Pikachu]"
+    },
+    {
+     "name": "30th Celebration Mini Tin [Greninja] ",
+     "qty": 5,
+     "market": 21.87,
+     "image": "https://public.getcollectr.com/public-assets/products/product_704185.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "30th Celebration",
+     "variant": "Normal",
+     "tcg": 21.98,
+     "tcgUrl": "https://www.tcgplayer.com/product/704185",
+     "tcgName": "30th Celebration Mini Tin [Greninja]"
+    },
+    {
+     "name": "Mega Forces Tin [Mega Darkrai ex] ",
+     "qty": 2,
+     "market": 21.67,
+     "image": "https://public.getcollectr.com/public-assets/products/product_702506.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 21.53,
+     "tcgUrl": "https://www.tcgplayer.com/product/702506",
+     "tcgName": "Mega Forces Tin [Mega Darkrai ex]"
+    },
+    {
+     "name": "Mega Forces Tin [Mega Zeraora ex] ",
+     "qty": 2,
+     "market": 20.87,
+     "image": "https://public.getcollectr.com/public-assets/products/product_702507.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Miscellaneous Cards & Products",
+     "variant": "Normal",
+     "tcg": 20.86,
+     "tcgUrl": "https://www.tcgplayer.com/product/702507",
+     "tcgName": "Mega Forces Tin [Mega Zeraora ex]"
+    },
+    {
+     "name": "Delta Reign Premium Checklane Blister [Delphox Line] ",
+     "qty": 8,
+     "market": 19.29,
+     "image": "https://public.getcollectr.com/public-assets/products/product_712107.jpg?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Delta Reign",
+     "variant": "Normal",
+     "tcg": 18.93,
+     "tcgUrl": "https://www.tcgplayer.com/product/712107",
+     "tcgName": "Delta Reign Premium Checklane Blister [Delphox Line]"
+    },
+    {
+     "name": "Delta Reign Single Pack Blister (Target Exclusive) [Xerneas] ",
+     "qty": 1,
+     "market": 15.74,
+     "image": "https://public.getcollectr.com/public-assets/products/product_712110.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Delta Reign",
+     "variant": "Normal",
+     "tcg": 15.74,
+     "tcgUrl": "https://www.tcgplayer.com/product/712110",
+     "tcgName": "Delta Reign Single Pack Blister (Target Exclusive) [Xerneas]"
+    },
+    {
+     "name": "Delta Reign Single Pack Blister (Target Exclusive) [Keldeo] ",
+     "qty": 13,
+     "market": 15.46,
+     "image": "https://public.getcollectr.com/public-assets/products/product_712109.webp?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Delta Reign",
+     "variant": "Normal",
+     "tcg": 15.26,
+     "tcgUrl": "https://www.tcgplayer.com/product/712109",
+     "tcgName": "Delta Reign Single Pack Blister (Target Exclusive) [Keldeo]"
+    },
+    {
+     "name": "Delta Reign Single Pack Blister [Spritzee] ",
+     "qty": 8,
+     "market": 7.27,
+     "image": "https://public.getcollectr.com/public-assets/products/product_712108.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Delta Reign",
+     "variant": "Normal",
+     "tcg": 7.27,
+     "tcgUrl": "https://www.tcgplayer.com/product/712108",
+     "tcgName": "Delta Reign Single Pack Blister [Spritzee]"
+    }
+   ]
+  },
+  {
+   "name": "Pops min 85%",
+   "items": [
+    {
+     "name": "151 Ultra-Premium Collection ",
+     "qty": 1,
+     "market": 807.69,
+     "image": "https://public.getcollectr.com/public-assets/products/product_502005.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "SV: 151",
+     "variant": "Normal",
+     "tcg": 807.09,
+     "tcgUrl": "https://www.tcgplayer.com/product/502005",
+     "tcgName": "151 Ultra-Premium Collection"
+    },
+    {
+     "name": "Sword & Shield Charizard Ultra Premium Collection ",
+     "qty": 1,
+     "market": 567.22,
+     "image": "https://public.getcollectr.com/public-assets/products/product_282401.png?optimizer=image&format=webp&width=1200&quality=80&strip=metadata",
+     "set": "Lost Origin",
+     "variant": "Normal",
+     "tcg": 569.64,
+     "tcgUrl": "https://www.tcgplayer.com/product/282401",
+     "tcgName": "Sword & Shield Ultra-Premium Collection: Charizard"
+    }
+   ]
+  }
+ ]
+}
