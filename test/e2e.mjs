@@ -227,7 +227,16 @@ assert.deepEqual(await tabs(), [['false', '1'], ['true', '']], 'one click on the
 await page.getByRole('tab').nth(0).focus();
 await page.keyboard.press('Enter');
 assert.deepEqual([await tabs(), await page.evaluate(() => [...document.querySelectorAll('.tab')].indexOf(document.activeElement))], [[['true', '1'], ['false', '']], 0]);
-console.log('typed a quantity, then one click on the other tab: it opens and the quantity counts; Enter on a tab keeps the focus there');
+// Keys between the tabs (WAI-ARIA tabs): Left/Right open the previous/next tab and wrap, Home/End the first/last; the focus moves with them
+// and only the open tab is in the Tab order, so Tab goes on to the list.
+const keyed = () => page.locator('.tab').evaluateAll((all) => [all.findIndex((b) => b.ariaSelected === 'true'), all.indexOf(document.activeElement), all.map((b) => b.tabIndex)]);
+for (const [key, to] of [['ArrowRight', 1], ['End', 1], ['Home', 0], ['ArrowLeft', 1]]) {
+  await page.keyboard.press(key);
+  assert.deepEqual(await keyed(), [to, to, [0, 1].map((k) => (k === to ? 0 : -1))], 'after ' + key);
+}
+await page.keyboard.press('Tab');
+assert.equal(await page.evaluate(() => document.activeElement.closest('#panel .row') !== null), true, 'Tab from the open tab goes to the list');
+console.log('typed a quantity, then one click on the other tab: it opens and the quantity counts; Enter on a tab keeps the focus there; Right, End, Home, Left and Tab work');
 
 // ---- run 8: the script does not parse (an old iPhone): after 6 seconds CSS alone shows the phone number, also with reduced motion ----
 const LATE = 'The list is not loading. Reload the page, or call Rahim at (650) 484-6374 to ask what is in stock.';
@@ -352,7 +361,7 @@ const HTML_NAME = '<img src=x onerror=alert(1)> & <b>Bold</b>';
 const refreshed = { ...SNAP, portfolios: SNAP.portfolios.map((p) => (p !== P80 ? p : { ...p, items: p.items.filter((i) => i !== gone)
   .map((i) => (i === lower ? { ...i, qty: 1 } : i === raised ? { ...i, qty: i.qty + 5 } : i)).concat({ ...twin, qty: 1 }) })) }; // `twin`: two products, one name
 mails.length = 0; posts.length = 0;
-page = await openWith(refreshed, [[P80.name, gone.name.trim(), 1], [P80.name, lower.name.trim(), 2], [P80.name, HTML_NAME, 1], [P80.name, raised.name.trim(), 2], [P80.name, kept1.name.trim(), 1], [P80.name, twin.name.trim(), 2]]);
+page = await openWith(refreshed, [[P80.name, gone.name.trim(), 1], [P80.name, lower.name.trim(), 2], [P80.name, HTML_NAME, 1], [P80.name, raised.name.trim(), 2], [P80.name, kept1.name.trim(), 1], [P80.name, twin.name.trim(), 2], [P80.name, twin.name.trim(), 1]]); // both twins were picked: one line
 assert.deepEqual(await changedLine(page), ['No longer in stock: ' + gone.name.trim(), 'Only 1 left: ' + lower.name.trim(), 'No longer in stock: ' + HTML_NAME,
   'Check your pick: ' + twin.name.trim() + ' (more than one product now has this name)']);
 assert.deepEqual(await page.locator('.row.picked .name').allInnerTexts(), [lower, raised, kept1].map((i) => i.name.trim())); // neither twin is picked
@@ -388,7 +397,8 @@ console.log('page left open: "' + await page.locator('#err').innerText() + '"');
 
 // ---- run 13: the real site/snapshot.json, as the daily job last wrote it: the page loads it and shows each list in stock, with no page error ----
 const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
-const realLists = ['Pops min 80%', 'Pops min 85%'].map((name) => inStock(REAL.portfolios.find((p) => p.name === name) || { items: [] })).filter((items) => items.length);
+const norm = (s) => String(s).trim().toLowerCase(); // how the page matches a list name
+const realLists = ['Pops min 80%', 'Pops min 85%'].map((name) => inStock(REAL.portfolios.find((p) => norm(p.name) === norm(name)) || { items: [] })).filter((items) => items.length);
 page = await open({ wait: '#panel > p:not(#status), #status.failed', before: (context) => context.route('**/snapshot.json', (route) => route.fulfill({ path: join(ROOT, 'site', 'snapshot.json') })) });
 assert.equal(await page.locator('#status.failed').count(), 0, 'the page did not load the real site/snapshot.json');
 assert.equal(await page.getByRole('tab').count(), realLists.length);

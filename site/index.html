@@ -304,7 +304,8 @@ const loadPicks = () => {
       else changed.push('Check your pick: ' + name + ' (more than one product now has this name)'); // no telling which was picked, so neither is
     }
   } catch {}
-  $('changed').replaceChildren(...changed.map((t) => el('span', { textContent: t })));
+  // Once each: both products that now share a name may have been picked.
+  $('changed').replaceChildren(...[...new Set(changed)].map((t) => el('span', { textContent: t })));
   $('changed').hidden = !changed.length;
 };
 
@@ -323,14 +324,22 @@ function buildTabs() {
       // The top of the new list is above the screen or under the tabs: go there. The box around the tabs starts where the tabs do.
       if ($('panel').lastElementChild.getBoundingClientRect().top < $('tabs').getBoundingClientRect().bottom - 1) $('tabs').parentNode.scrollIntoView({ behavior: 'instant' });
     };
+    // WAI-ARIA tabs: Left/Right open the previous/next tab, wrapping at the ends; Home/End the first/last. The focus goes with it.
+    b.onkeydown = (e) => {
+      const n = portfolios.length, to = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
+      if (to == null || e.altKey || e.ctrlKey || e.metaKey) return; // Alt+Left is the browser's Back
+      e.preventDefault();
+      if (to !== i) { $('tabs').children[to].focus(); $('tabs').children[to].click(); }
+    };
     return b;
   }));
 }
-// The open tab and the number picked on each.
+// The open tab, the only one in the Tab order, and the number picked on each.
 function renderTabs() {
   portfolios.forEach((p, i) => {
     const b = $('tabs').children[i], count = p.items.reduce((s, it) => s + it.picked, 0);
     b.setAttribute('aria-selected', i === active);
+    b.tabIndex = i === active ? 0 : -1;
     Object.assign(b.querySelector('.n'), { textContent: count, title: count + ' picked', hidden: !count });
   });
 }
