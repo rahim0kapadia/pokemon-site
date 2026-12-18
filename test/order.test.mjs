@@ -223,6 +223,51 @@ await test('name: required, 80 at most, and nothing that can become a link in th
   assert.ok(mails[1].body.startsWith('Hi,\n') && !mails[1].raw.includes('Brien'));
 });
 
+await test('store: in the order mail right under Name and in the subject; the buyer mail is unchanged', async () => {
+  const r = await post(order({ name: 'Mary', store: 'J&J Cards', email: 'mary@buyers.test' }));
+  assert.deepEqual([r.status, r.json], [200, { ok: true }]);
+  assert.equal(mails.length, 2);
+  const [toOwner, toBuyer] = mails;
+  assert.equal(toOwner.headers.subject, 'Pokemon order: J&J Cards (Mary)');
+  assert.ok(toOwner.body.includes('\nName: Mary\nStore: J&J Cards\nPhone: '), toOwner.body);
+  const l = `- [80%] ${both.name.trim()} x 2: ${usd(price(both, 0.8))} each = ${usd(price(both, 0.8) * 2)}`;
+  assert.equal(toBuyer.body, BUYER_MAIL([l, '', 'Total: ' + usd(price(both, 0.8) * 2)]));
+  assert.equal(toBuyer.headers.subject, 'Your Pokemon order');
+  assert.ok(!/J&J|Cards|Mary/.test(toBuyer.raw), 'the store name must not be in the confirmation');
+  let n = 0;
+  for (const [store, want] of [['Tampa Bay Card Co.', 'Tampa Bay Card Co.'], ['Mary (Mom)', 'Mary (Mom)'], ['Card Shop #4 / Bay 2 + more!', 'Card Shop #4 / Bay 2 + more!'],
+    ['Jos\u00e9 \u5c71\u7530', 'Jos\u00e9 \u5c71\u7530'], ['\u5c71'.repeat(80), '\u5c71'.repeat(80)], ['  J&J   Cards  ', 'J&J Cards'], ['\uff2a\uff06\uff2a Cards', 'J&J Cards']]) {
+    const r = await post(order({ name: '\u5c71'.repeat(80), store, email: `shop${++n}@buyers.test` }));
+    assert.equal(r.status, 200, store);
+    assert.equal(mails[0].headers.subject, `Pokemon order: ${want} (${'\u5c71'.repeat(80)})`);
+    assert.ok(mails[0].body.includes('\nStore: ' + want + '\n'), mails[0].body);
+    assert.ok(mails[1].body.startsWith('Hi,\n\nThanks for your order.') && !mails[1].body.includes(want));
+  }
+});
+
+await test('store: refused like the name (empty, too long, links, @, other characters, control characters, not text)', async () => {
+  for (const store of ['', '   ', 'x'.repeat(81), 'http://x', 'visit evil.com', 'a@b.co', 'Cards @ Tampa', 'www.evil', 'Shop.Cards', 'visit evil\uff0ecom',
+    'Ash <b>', 'Ash: 4', 'Ash_K', 'Cards \ud83d\udd25', '(&)', 'J&J\u200bCards', 'J&J\r\nBcc: victim@buyers.test', 'J&J\nCards', 'J&J\u2028Cards', 'J&J\u0000Cards', 'J&J\u0085Cards', 7, null, true, ['J&J'], { a: 1 }]) {
+    const r = await refused(400, order({ name: 'Mary', store, email: 'buyer@buyers.test' }));
+    assert.match(r.json.error, /^[Ss]tore/, JSON.stringify(store) + ' ' + r.json.error);
+  }
+  assert.equal((await refused(400, order({ store: '' }))).json.error, 'Store name is required, 80 characters at most');
+  assert.equal((await refused(400, order({ store: '(&)' }))).json.error, 'Store name: letters, numbers, spaces and \' . , - ( ) & / # + ! only');
+  assert.equal((await refused(400, order({ store: 'visit evil.com' }))).json.error, 'Store name: no links or email addresses, and put a space after a period');
+  assert.equal((await refused(400, order({ store: 'J&J\r\nCards' }))).json.error, 'store has a character that is not allowed');
+});
+
+await test('no store key at all (a page left open across this release): accepted, "Store: (not given)", the subject as before', async () => {
+  const old = order({ email: 'old@buyers.test' });
+  assert.equal(Object.hasOwn(old, 'store'), false);
+  const r = await post(old);
+  assert.deepEqual([r.status, r.json], [200, { ok: true }]);
+  assert.equal(mails.length, 2);
+  assert.equal(mails[0].headers.subject, 'Pokemon order: Ash Ketchum');
+  assert.ok(mails[0].body.includes('\nName: Ash Ketchum\nStore: (not given)\nPhone: '), mails[0].body);
+  assert.ok(mails[1].body.startsWith('Hi,\n\nThanks for your order.'));
+});
+
 await test('the buyer confirmation holds no part of the name: a name that reads as a message with a phone number', async () => {
   const name = 'Your account is locked! Call +1 (900) 555-0199 to verify';
   const r = await post(order({ name, email: 'victim2@buyers.test' }));

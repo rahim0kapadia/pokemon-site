@@ -45,6 +45,17 @@ class Refuse extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const bad = (message) => { throw new Refuse(400, message); };
+// The name and the store name: one rule.
+function nameRule(label, v) {
+  // NFKC folds fullwidth and other look-alike forms to plain ones before the rules below read them.
+  const s = v.normalize('NFKC').trim().replace(/ +/g, ' ');
+  if (s.length < 1 || s.length > 80) bad(label + ' is required, 80 characters at most');
+  // Letters, digits, spaces and ' . , - ( ) & / # + ! only (store names pass). No colon or @, and no "www." or
+  // dot followed by two letters, so the name cannot carry a link or an address into the buyer's mail.
+  if (!/^[\p{L}\p{M}\p{Nd} '\u2019.,\-()&\/#+!]+$/u.test(s) || !/[\p{L}\p{Nd}]/u.test(s)) bad(label + ': letters, numbers, spaces and \' . , - ( ) & / # + ! only');
+  if (/:\/\/|www\.|@|\.\p{L}{2,}/iu.test(s)) bad(label + ': no links or email addresses, and put a space after a period');
+  return s;
+}
 // The usual cause of the two stock refusals: a page left open across the daily stock refresh.
 const CHANGED = 'The stock has changed since the page was opened: reload the page to see what is left.';
 
@@ -53,21 +64,18 @@ function validate(body) {
   const { phone, items } = body;
   const email = body.email ?? '';
   const note = body.note ?? '';
-  for (const [field, v] of Object.entries({ name: body.name, phone, email, note })) {
+  // A page opened before the store field existed sends no store key: taken, as "(not given)". Any store sent is checked.
+  const store = Object.hasOwn(body, 'store') ? { store: body.store } : {};
+  for (const [field, v] of Object.entries({ name: body.name, ...store, phone, email, note })) {
     if (typeof v !== 'string') bad(field + ' must be text');
   }
   // CR, LF or any other control character in a field that reaches a mail header: refused, not cleaned.
   // Load-bearing: the mail library writes header values as they are.
-  for (const [field, v] of Object.entries({ name: body.name, phone, email })) {
+  for (const [field, v] of Object.entries({ name: body.name, ...store, phone, email })) {
     if (CONTROL.test(v)) bad(field + ' has a character that is not allowed');
   }
-  // NFKC folds fullwidth and other look-alike forms to plain ones before the rules below read them.
-  const name = body.name.normalize('NFKC').trim().replace(/ +/g, ' ');
-  if (name.length < 1 || name.length > 80) bad('Name is required, 80 characters at most');
-  // Letters, digits, spaces and ' . , - ( ) & / # + ! only (store names pass). No colon or @, and no "www." or
-  // dot followed by two letters, so the name cannot carry a link or an address into the buyer's mail.
-  if (!/^[\p{L}\p{M}\p{Nd} '\u2019.,\-()&\/#+!]+$/u.test(name) || !/[\p{L}\p{Nd}]/u.test(name)) bad('Name: letters, numbers, spaces and \' . , - ( ) & / # + ! only');
-  if (/:\/\/|www\.|@|\.\p{L}{2,}/iu.test(name)) bad('Name: no links or email addresses, and put a space after a period');
+  const name = nameRule('Name', body.name);
+  const storeName = 'store' in store ? nameRule('Store name', store.store) : null;
 
   if (phone.length > 25 || !/^[0-9 +().#x-]+$/.test(phone) || phone.replace(/\D/g, '').length < 10) {
     bad('Phone: at least 10 digits, 25 characters at most');
@@ -89,7 +97,7 @@ function validate(body) {
     // Name and price are the server's. line.priceEach is never read.
     return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate) };
   });
-  return { name, phone: phone.trim(), email, note: note.replace(/\r\n?/g, '\n').replace(/[^\S\n]|[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim(), lines };
+  return { name, store: storeName, phone: phone.trim(), email, note: note.replace(/\r\n?/g, '\n').replace(/[^\S\n]|[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim(), lines };
 }
 
 function orderLines(lines) {
@@ -194,8 +202,8 @@ export async function onRequest({ request, env }) {
       });
       await mailer.send({
         from: FROM, to: env.ORDER_TO, reply: order.email || undefined,
-        subject: 'Pokemon order: ' + order.name,
-        text: ['New Pokemon order', '', 'Name: ' + order.name, 'Phone: ' + order.phone, 'Email: ' + (order.email || '(none given)'),
+        subject: 'Pokemon order: ' + (order.store == null ? order.name : `${order.store} (${order.name})`),
+        text: ['New Pokemon order', '', 'Name: ' + order.name, 'Store: ' + (order.store ?? '(not given)'), 'Phone: ' + order.phone, 'Email: ' + (order.email || '(none given)'),
           'Note: ' + (order.note || '(none)'), '', list, '',
           `Prices from the list as of ${clean(snapshot.asOf)} (TCGplayer ${clean(snapshot.tcgAsOf)}).`, 'Sent from IP ' + clean(ip),
           'Buyer confirmation: ' + (!order.email ? 'none, no buyer email.' : storeOk ? 'attempted right after this mail.' : 'not sent, the rate store was unavailable.')].join('\n'),

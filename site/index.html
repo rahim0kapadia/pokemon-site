@@ -208,7 +208,8 @@ footer p{margin:0}
         <p class="hint">To change a quantity, use the − and + on the product above.</p>
       </div>
       <form id="form" novalidate>
-        <label>Name or store name <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
+        <label>Your name <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
+        <label>Store name <input type="text" name="store" autocomplete="organization" required maxlength="80"></label>
         <label>Phone number <input type="tel" name="phone" autocomplete="tel" inputmode="tel" required maxlength="25"></label>
         <label>Email <span>(optional, for a confirmation of your order)</span> <input type="email" name="email" autocomplete="email" inputmode="email" maxlength="120"></label>
         <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
@@ -248,7 +249,7 @@ const SHOW_PRICE = true;    // false hides every price
 const ORDER_ENDPOINT = '/api/order';  // URL of the order function: accepts the JSON below and answers 200 { "ok": true }
 
 // The one place that decides how an order reaches Rahim. Swap the body to change the delivery method.
-// order = { name, phone, email, note, website, items: [{ tab, portfolio, name, qty, priceEach }] }. Sent only on 200 { "ok": true }.
+// order = { name, store, phone, email, note, website, items: [{ tab, portfolio, name, qty, priceEach }] }. Sent only on 200 { "ok": true }.
 async function sendOrder(order) {
   const r = await fetch(ORDER_ENDPOINT, {
     method: 'POST',
@@ -448,10 +449,11 @@ function leaveOut(s, ok, from) {
   if (wrong.length > seen.length) words.push('It has a character that cannot be seen. Please delete it all and type it again.');
   return words;
 }
-function nameWords(s) {
-  if (!s) return 'Please enter your name or store name.';
+// `what`: 'your name' or 'your store name'.
+function nameWords(s, what) {
+  if (!s) return 'Please enter ' + what + '.';
   s = s.normalize('NFKC');
-  const words = leaveOut(s, NAME_CHARS, 'your name');
+  const words = leaveOut(s, NAME_CHARS, what);
   if (/:\/\/|www\.|\.\p{L}{2,}/iu.test(s)) words.push('Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.');
   return words.join(' ');
 }
@@ -503,16 +505,17 @@ $('form').onsubmit = async (e) => {
   e.preventDefault();
   clearFail();
   const f = e.target.elements;
-  const name = f.name.value.trim(), phone = f.phone.value.trim(), email = f.email.value.trim(), note = f.note.value.trim();
+  const name = f.name.value.trim(), store = f.store.value.trim(), phone = f.phone.value.trim(), email = f.email.value.trim(), note = f.note.value.trim();
   const rows = picked();
   if (!rows.length) return fail('Pick at least one product before you send the order.');
-  if (!name || !nameOk(name)) return failField(f.name, 'Name', nameWords(name));
+  if (!name || !nameOk(name)) return failField(f.name, 'Your name', nameWords(name, 'your name'));
+  if (!store || !nameOk(store)) return failField(f.store, 'Store name', nameWords(store, 'your store name'));
   if (phone.replace(/\D/g, '').length < 10) return failField(f.phone, 'Phone', phoneWords(phone));
   if (email && !/^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(email)) return failField(f.email, 'Email', emailWords(email));
   if (!ORDER_ENDPOINT) return fail('Online orders are not open yet. Your order was not sent.');
 
   const items = rows.map(({ portfolio, label, item }) => ({ tab: label, portfolio, name: item.name, qty: item.picked, priceEach: SHOW_PRICE ? item.price : null }));
-  const order = { name, phone, email, note, website: f.website.value, items };
+  const order = { name, store, phone, email, note, website: f.website.value, items };
   const sent = cartRows(); // what Order sent shows: the picks in this order, also when they change while it is sending
   $('go').disabled = true; $('go').textContent = 'Sending…';
   try {
@@ -521,7 +524,7 @@ $('form').onsubmit = async (e) => {
     $('go').disabled = false; $('go').textContent = 'Send order';
     return fail(x.shown ? 'Your order was not sent. ' + x.shown : 'Your order was not sent. Check your connection and send it again.');
   }
-  $('thanks-name').textContent = 'Thank you, ' + name + '.';
+  $('thanks-name').textContent = 'Thank you, ' + name + ', for the order for ' + store + '.';
   $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
   $('thanks-mail').hidden = !email;
   $('thanks-cart').replaceChildren(...sent);

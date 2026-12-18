@@ -83,17 +83,23 @@ const two = rowWith(2, 'run 1');
 const picks = [await pick(page, two, 2), await pick(page, rowWith(1, 'run 1', two), 1)];
 await page.getByRole('tab').nth(1).click();
 picks.push(await pick(page, 0, 1));
-await fill(page, { name: 'J&J Cards (Mary)', phone: '(555) 010-0142', email: 'mary@buyers.test', note: NOTE });
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '(555) 010-0142', email: 'mary@buyers.test', note: NOTE });
+const sendingBoth = page.waitForRequest('**/api/order');
 await page.locator('#go').click();
 await page.locator('#thanks').waitFor({ state: 'visible' });
 const thanks = await page.locator('#thanks').innerText();
 await page.screenshot({ path: join(SHOTS, 'e2e-thanks.png'), fullPage: true });
-assert.ok(thanks.includes('Order sent') && thanks.includes('Thank you, J&J Cards (Mary).') && thanks.includes('A confirmation is on its way to mary@buyers.test.'), thanks);
+assert.ok(thanks.includes('Order sent') && thanks.includes('Thank you, Mary, for the order for J&J Cards.') && thanks.includes('A confirmation is on its way to mary@buyers.test.'), thanks);
+const posted = (await sendingBoth).postDataJSON();
+assert.deepEqual([posted.name, posted.store], ['Mary', 'J&J Cards']);
+assert.equal(await page.locator('#thanks-name b, #thanks-name *').count(), 0); // text, never HTML
 assert.deepEqual(posts, [{ method: 'POST', status: 200, answer: '{"ok":true}' }]);
 assert.equal(mails.length, 2);
 const [toOwner, toBuyer] = mails;
 assert.deepEqual([toOwner.from, toOwner.to, toBuyer.from, toBuyer.to], [FROM, [OWNER], FROM, ['mary@buyers.test']]);
 assert.deepEqual([toOwner.headers.subject, toOwner.headers['reply-to'], toBuyer.headers['reply-to']], ['Pokemon order: J&J Cards (Mary)', 'mary@buyers.test', FROM]);
+assert.ok(toOwner.body.includes('\nName: Mary\nStore: J&J Cards\n'), toOwner.body);
+assert.ok(!/Mary|J&J/.test(toBuyer.raw), 'the buyer mail holds neither name');
 console.log('picked on the page (name, tab, quantity, price shown on the page):');
 for (const p of picks) {
   const line = `- [${p.tab}] ${p.name} x ${p.qty}: ${p.each} each = ${usd(cents(p.each) * p.qty)}`;
@@ -115,7 +121,7 @@ for (const m of mails) {
 mails.length = 0; posts.length = 0;
 page = await open();
 await pick(page, 0, 1);
-await fill(page, { name: '(&)', phone: '555 010 0142' });
+await fill(page, { name: '(&)', store: 'J&J Cards', phone: '555 010 0142' });
 await page.locator('#go').click();
 await page.locator('#err').waitFor({ state: 'visible' });
 const shown = await page.locator('#err').innerText();
@@ -133,7 +139,10 @@ posts.length = 0;
 await fill(page, { name: 'visit evil.com' });
 await page.locator('#go').click();
 const local = await page.locator('#err').innerText();
-assert.match(local, /^Name: /);
+assert.match(local, /^Your name: /);
+await fill(page, { name: 'Mary', store: 'visit evil.com' });
+await page.locator('#go').click();
+assert.match(await page.locator('#err').innerText(), /^Store name: Please leave out web addresses/);
 assert.equal(posts.length, 0);
 assert.equal(mails.length, 0);
 console.log(`bad name "visit evil.com": requests sent ${posts.length}, page error line: ${local}`);
@@ -143,7 +152,7 @@ mails.length = 0; posts.length = 0;
 page = await open();
 const n = rowWith(2, 'run 4');
 await pick(page, n, 1);
-await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 let release;
 const held = new Promise((ok) => { release = ok; });
 await page.route('**/api/order', async (route) => { await held; await route.continue(); });
@@ -166,14 +175,22 @@ console.log(`\nquantity changed to ${changed.qty} while sending: posted ${items[
 posts.length = 0;
 page = await open();
 await pick(page, 0, 1);
-const good = { name: 'J&J Cards', phone: '555 010 0142', email: 'mary@buyers.test' };
+// Two fields, both required, both with the name's rules: labels, autocomplete, limit.
+assert.deepEqual(await Promise.all(['Your name', 'Store name'].map((l) => page.getByLabel(l, { exact: true }).evaluate((e) => [e.name, e.type, e.autocomplete, e.required, e.maxLength]))),
+  [['name', 'text', 'name', true, 80], ['store', 'text', 'organization', true, 80]]);
+const good = { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142', email: 'mary@buyers.test' };
 await fill(page, good);
 for (const [key, label, value, words] of [
-  ['name', 'Name', 'Cards @ Tampa', 'Please leave out the @ sign.'],
-  ['name', 'Name', 'St.Pete Cards', 'Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.'],
-  ['name', 'Name', '*Cards* _Tampa_ 🔥', 'Please leave out * _ 🔥 from your name.'],
-  ['name', 'Name', 'Cards\u200b Tampa', 'It has a character that cannot be seen. Please delete it all and type it again.'],
-  ['name', 'Name', '   ', 'Please enter your name or store name.'],
+  ['name', 'Your name', 'Cards @ Tampa', 'Please leave out the @ sign.'],
+  ['name', 'Your name', 'St.Pete Cards', 'Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.'],
+  ['name', 'Your name', '*Cards* _Tampa_ 🔥', 'Please leave out * _ 🔥 from your name.'],
+  ['name', 'Your name', 'Cards\u200b Tampa', 'It has a character that cannot be seen. Please delete it all and type it again.'],
+  ['name', 'Your name', '   ', 'Please enter your name.'],
+  ['store', 'Store name', 'Cards @ Tampa', 'Please leave out the @ sign.'],
+  ['store', 'Store name', 'St.Pete Cards', 'Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.'],
+  ['store', 'Store name', '*Cards* _Tampa_ 🔥', 'Please leave out * _ 🔥 from your store name.'],
+  ['store', 'Store name', 'Cards\u200b Tampa', 'It has a character that cannot be seen. Please delete it all and type it again.'],
+  ['store', 'Store name', '   ', 'Please enter your store name.'],
   ['phone', 'Phone', '010-0142', 'Please enter the whole number with area code, at least 10 digits. This one has 7.'],
   ['email', 'Email', 'mary@buyers', 'It needs a full ending, such as .com. Please correct it, or leave the email empty.'],
 ]) {
@@ -260,7 +277,7 @@ page = await open({ before: async (context) => {
   await context.route('**/api/order', (route) => { sentOrder = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); });
 } });
 const old = await pick(page, 0, 1);
-await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 await page.locator('#go').click();
 await page.locator('#thanks').waitFor({ state: 'visible' });
 assert.deepEqual(sentOrder.items.map((i) => [i.tab, i.name, i.qty, usd(Math.round(i.priceEach * 100))]), [[old.tab, old.name, 1, old.each]]);
@@ -270,7 +287,7 @@ console.log('no replaceChildren: ' + old.name + ' picked and sent');
 // ---- run 10: a quantity counts while it is typed, so leaving the field moves nothing and the order holds what the page shows ----
 let typedOrders = [];
 page = await open({ before: (context) => context.route('**/api/order', (route) => { typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
-await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 const box = page.locator('.row input').nth(rowWith(2, 'run 10'));
 const stock = Number(await box.getAttribute('max'));
 const retype = async (keys) => { await box.click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.press('Delete'); await page.keyboard.type(keys); };
@@ -335,7 +352,7 @@ page = await openWith(without(P80.name));
 assert.deepEqual(await tabTexts(page), [['true', '85% of market', inStock(P85).length + ' products']]);
 const p85 = await pick(page, 0, 1);
 assert.equal(p85.tab, '85%');
-await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 const sending = page.waitForRequest('**/api/order');
 await page.locator('#go').click();
 await page.locator('#thanks').waitFor({ state: 'visible' });
@@ -369,7 +386,7 @@ assert.equal(await page.locator('#changed *:not(span)').count(), 0);
 const kept = await page.locator('#cart li:not(.total) > div').evaluateAll((all) => all.map((d) => d.firstChild.textContent));
 assert.deepEqual(kept, [lower, raised, kept1].map((i) => i.name.trim()));
 const shownTotal = (await page.locator('#cart .total').innerText()).split('\n')[0];
-await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 const sendingKept = page.waitForRequest('**/api/order');
 await page.locator('#go').click();
 await page.locator('#thanks').waitFor({ state: 'visible' });
@@ -383,7 +400,7 @@ console.log(`saved picks after a refresh: "${(await changedLine(page)).join(' | 
 mails.length = 0; posts.length = 0;
 page = await openWith({ ...SNAP, portfolios: SNAP.portfolios.map((p) => (p !== P80 ? p : { ...p, items: [{ ...raised, name: 'Sold this morning', qty: 1 }, ...p.items.map((i) => (i === raised ? { ...i, qty: i.qty + 1 } : i))] })) });
 await pick(page, 0, 1);
-await fill(page, { name: 'J&J Cards', phone: '555 010 0142' });
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 await page.locator('#go').click();
 await page.locator('#err').waitFor({ state: 'visible' });
 assert.equal(await page.locator('#err').innerText(), 'Your order was not sent. A product in the order is not on the list now. ' + LEFT_OPEN);
