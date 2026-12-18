@@ -3,10 +3,10 @@
 // mail goes to the local TLS catcher. Playwright is not a dependency of this project: it is loaded from this
 // project if installed, else from PLAYWRIGHT_FROM (default /home/dev/qa/).
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { FROM, OWNER, ROOT, mails, startDev, stopAll } from './helpers.mjs';
+import { FROM, OWNER, ROOT, TMP, mails, startDev, stopAll } from './helpers.mjs';
 
 let chromium;
 for (const from of [join(ROOT, 'package.json'), process.env.PLAYWRIGHT_FROM || '/home/dev/qa/']) {
@@ -16,7 +16,18 @@ if (!chromium) { console.error('e2e: Playwright not found. Set PLAYWRIGHT_FROM t
 const SHOTS = process.env.E2E_SHOTS || join(ROOT, 'test', '.tmp'); // stopAll() removes test/.tmp; set E2E_SHOTS to keep the screenshots
 mkdirSync(SHOTS, { recursive: true });
 
-const dev = await startDev();
+// Runs 1 to 12 use a copy of the project with this fixed snapshot (as order.test.mjs does), so the page and the function have
+// the same data every day, whatever the daily job wrote. The 80% list: 24 products, the first with 1 left, one sold out. Run 13 renders the real file.
+const ALT = join(TMP, 'e2e');
+for (const d of ['functions/api', 'site']) mkdirSync(join(ALT, d), { recursive: true });
+for (const f of ['functions/api/order.js', 'site/index.html', 'wrangler.toml']) cpSync(join(ROOT, f), join(ALT, f));
+const product = (name, qty, market, tcg) => ({ name, qty, market, tcg, set: 'Test set', variant: 'Normal' });
+const FIXED = { asOf: '2026-12-18 12:00 UTC', tcgAsOf: '2026-12-18 12:05 UTC', portfolios: [
+  { name: 'Pops min 80%', items: [product('Test Box 1 ', 1, 169.75, 170.24), product('Test Box sold out', 0, 49.99, 50.01),
+    ...Array.from({ length: 23 }, (_, k) => product(`Test Box ${k + 2}`, 2 + (k % 3), (1005 + 731 * k) / 100, (1011 + 729 * k) / 100))] },
+  { name: 'Pops min 85%', items: [product('Test Tin 1', 1, 807.69, 807.01), product('Test Tin 2', 3, 24.15, null)] }] };
+writeFileSync(join(ALT, 'site', 'snapshot.json'), JSON.stringify(FIXED));
+const dev = await startDev({ root: ALT });
 const browser = await chromium.launch();
 const aborted = new Set();
 const posts = [];
@@ -53,9 +64,8 @@ const fill = async (page, f) => { for (const [k, v] of Object.entries(f)) await 
 const cents = (usd) => Math.round(Number(usd.replace(/[$,]/g, '')) * 100);
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // A run that needs stock picks its row by the stock in the snapshot the page is served, never by the row's position.
-const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
 const inStock = (p) => p.items.filter((i) => i.qty > 0);
-const FIRST = inStock(REAL.portfolios.find((p) => p.name === 'Pops min 80%') || { items: [] }); // the rows of the first tab, in order
+const FIRST = inStock(FIXED.portfolios.find((p) => p.name === 'Pops min 80%') || { items: [] }); // the rows of the first tab, in order
 // The first row on the first tab, other than `skip`, with `need` or more in stock. With none, `run` stops here and says so.
 function rowWith(need, run, skip = -1) {
   const n = FIRST.findIndex((i, k) => k !== skip && i.qty >= need);
@@ -289,7 +299,7 @@ console.log('a quantity field at the bottom edge stays above the bar');
 
 // ---- run 11: a list with no products has no tab; the first list with products opens; with none, the phone number ----
 // The daily file can hold rows with quantity 0, which the page leaves out: here each list starts with one.
-const SNAP = { ...REAL, portfolios: REAL.portfolios.map((p) => ({ ...p, items: [{ ...p.items[0], name: 'Sold out row', qty: 0 }, ...p.items] })) };
+const SNAP = { ...FIXED, portfolios: FIXED.portfolios.map((p) => ({ ...p, items: [{ ...p.items[0], name: 'Sold out row', qty: 0 }, ...p.items] })) };
 const [P80, P85] = ['Pops min 80%', 'Pops min 85%'].map((name) => SNAP.portfolios.find((p) => p.name === name));
 const without = (...empty) => ({ ...SNAP, portfolios: SNAP.portfolios.map((p) => (empty.includes(p.name) ? { ...p, items: [] } : p)) });
 // Serves `snap` as snapshot.json; `saved` is put in the browser tab's saved picks first. Ready once the loaded list has replaced "Loading".
@@ -375,6 +385,19 @@ await page.waitForFunction(() => document.getElementById('err').textContent.star
 assert.equal(await page.locator('#err').innerText(), 'Your order was not sent. A quantity is more than what is in stock now. ' + LEFT_OPEN);
 assert.deepEqual([posts.map((p) => p.status), mails.length], [[400, 400], 0]);
 console.log('page left open: "' + await page.locator('#err').innerText() + '"');
+
+// ---- run 13: the real site/snapshot.json, as the daily job last wrote it: the page loads it and shows each list in stock, with no page error ----
+const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
+const realLists = ['Pops min 80%', 'Pops min 85%'].map((name) => inStock(REAL.portfolios.find((p) => p.name === name) || { items: [] })).filter((items) => items.length);
+page = await open({ wait: '#panel > p:not(#status), #status.failed', before: (context) => context.route('**/snapshot.json', (route) => route.fulfill({ path: join(ROOT, 'site', 'snapshot.json') })) });
+assert.equal(await page.locator('#status.failed').count(), 0, 'the page did not load the real site/snapshot.json');
+assert.equal(await page.getByRole('tab').count(), realLists.length);
+for (const [k, items] of realLists.entries()) {
+  if (k) await page.getByRole('tab').nth(k).click();
+  assert.deepEqual(await page.locator('.row .name').allTextContents(), items.map((i) => String(i.name).trim()));
+  assert.deepEqual(await page.locator('.row .stock').allTextContents(), items.map((i) => i.qty + ' in stock'));
+}
+console.log(`real site/snapshot.json: products on each tab, as in the file: ${realLists.map((items) => items.length).join(', ') || 'none'}`);
 
 console.log('\nrequests to other hosts, all aborted: ' + ([...aborted].join(', ') || 'none'));
 console.log('screenshots: ' + (process.env.E2E_SHOTS ? join(SHOTS, 'e2e-thanks.png') + ', ' + join(SHOTS, 'e2e-error.png') : 'not kept (set E2E_SHOTS to a folder to keep them)'));
