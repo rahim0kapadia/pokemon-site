@@ -569,6 +569,16 @@ await page.keyboard.type('1');
 await page.waitForFunction(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('bar').getBoundingClientRect().top, null, { timeout: 3000 })
   .catch(async () => assert.fail('the bar covers the field being typed in; field bottom, bar top: ' + await low.evaluate((e) => [e.getBoundingClientRect().bottom, document.getElementById('bar').getBoundingClientRect().top].map(Math.round))));
 console.log('a quantity field at the bottom edge stays above the bar');
+// After several quick Tabs Firefox puts an older scroll position back, once the focused control had come into view. Here the test does that, in any browser:
+// the control is in view again a frame later.
+const back = await page.evaluate(() => new Promise((ok) => {
+  const p = document.querySelector('#page'), go = document.querySelector('#go'), whole = () => { const r = go.getBoundingClientRect(); return r.top >= 0 && r.bottom <= document.querySelector('#bar').getBoundingClientRect().top; };
+  p.scrollTop = 0;
+  p.addEventListener('focusin', () => { const came = whole(); p.scrollTop = 0; const gone = !whole(); requestAnimationFrame(() => requestAnimationFrame(() => ok([came, gone, whole()]))); }, { once: true });
+  go.focus({ preventScroll: true });
+}));
+assert.deepEqual(back, [true, true, true], 'Send order focused: came into view, was put out of it, is back in it');
+console.log('a focused control that the browser scrolls away again comes back into view');
 
 // ---- run 11: a list with no products has no tab; the first list with products opens; with none, the phone number ----
 // The daily file can hold rows with quantity 0, which the page leaves out: here each list starts with one.

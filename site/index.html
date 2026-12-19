@@ -786,8 +786,9 @@ window.onpopstate = () => {
   $('review').focus({ preventScroll: true });
 };
 // A field or a tabbed-to control that is cut off at the edge of the page comes whole into view; browsers leave the last pixels behind the edge.
-// Not for a pressed button: it would move from under the finger.
-if (window.CSS && CSS.supports('selector(:focus-visible)')) $('page').addEventListener('focusin', (e) => { if (e.target.matches('#page :focus-visible')) e.target.scrollIntoView({ block: 'nearest' }); });
+// Not for a pressed button: it would move from under the finger. Again in the next frame: after quick Tabs Firefox puts an older scroll position back.
+const whole = () => { if (document.activeElement.matches('#page :focus-visible')) document.activeElement.scrollIntoView({ block: 'nearest' }); };
+if (window.CSS && CSS.supports('selector(:focus-visible)')) $('page').addEventListener('focusin', () => { whole(); requestAnimationFrame(whole); });
 document.querySelectorAll('.amount').forEach((e) => { e.textContent = MIN; });
 document.querySelectorAll('.min').forEach((e) => { e.hidden = false; });
 $('page').focus({ preventScroll: true }); // the part that scrolls: the arrow keys and Page Down work at once
