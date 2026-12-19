@@ -444,10 +444,10 @@ function renderTabs() {
   });
 }
 
-// "2026-12-17 01:29 UTC" reads as "Dec 16, 8:29 PM" in Tampa Bay; any other form, or a day that does not exist, is shown as it is.
+// "2026-12-17 01:29 UTC" reads as "Dec 16" in Tampa Bay; any other form, or a day that does not exist, is shown as it is.
 const localTime = (s) => {
   const d = new Date(/^\d{4}-\d\d-\d\d \d\d:\d\d UTC$/.test(s) ? s.replace(' UTC', 'Z').replace(' ', 'T') : NaN);
-  return isNaN(d) || !d.toISOString().startsWith(s.slice(0, 10)) ? s : d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return isNaN(d) || !d.toISOString().startsWith(s.slice(0, 10)) ? s : d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
 };
 
 // Minus, the quantity and plus, on a card or on a line in the order. A change in one repaints the other.
