@@ -2,7 +2,7 @@
 // certificate made for the run) and `wrangler pages dev` instances with a fresh local D1 each.
 // Nothing leaves 127.0.0.1, and every address used in the tests is under .test (reserved, never deliverable).
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +18,33 @@ const USER = 'catcher-user';
 const PASS = 'catcher-pass';
 
 mkdirSync(TMP, { recursive: true });
+
+// ---- the minimum order ----
+const MIN_LINE = /^const MINIMUM = (\d+);/m;
+export const MINIMUM = Number(readFileSync(join(ROOT, 'functions/api/order.js'), 'utf8').match(MIN_LINE)[1]);
+// The real amount first, then others, so that nothing holds for one number only.
+export const MINIMUMS = [...new Set([MINIMUM, 100, 500, 1000])];
+// A copy of the project with another minimum in the page and the function, and another snapshot when one is given. Tests about
+// anything else use a minimum of $1, so that their small orders stay as they are.
+export function copyProject(name, minimum, snapshot) {
+  const dir = join(TMP, name);
+  mkdirSync(join(dir, 'functions/api'), { recursive: true });
+  for (const f of ['site', 'wrangler.toml']) cpSync(join(ROOT, f), join(dir, f), { recursive: true });
+  for (const f of ['functions/api/order.js', 'site/index.html']) {
+    const text = readFileSync(join(ROOT, f), 'utf8');
+    if (!MIN_LINE.test(text)) throw new Error(f + ' has no MINIMUM line');
+    writeFileSync(join(dir, f), text.replace(MIN_LINE, `const MINIMUM = ${minimum};`));
+  }
+  if (snapshot) writeFileSync(join(dir, 'site/snapshot.json'), JSON.stringify(snapshot));
+  return dir;
+}
+// Stock with prices made from the minimum `x`: Half is x/2, Under a cent less, Over a cent more. Dash has no price and Zero one of $0: not in the store.
+const made = (rate, name, qty, price) => ({ name, qty, market: price / rate, tcg: price / rate, set: 'Test set' });
+export const UNPRICED = [{ name: 'Dash', qty: 2, market: null, tcg: 119.19, set: 'Test set' }, { name: 'Zero', qty: 2, market: 0, tcg: 0, set: 'Test set' }];
+const stockOf = (p80, p85) => ({ asOf: '2026-12-18 12:00 UTC', tcgAsOf: '2026-12-18 12:05 UTC', portfolios: [{ name: 'Pops min 80%', items: p80 }, { name: 'Pops min 85%', items: p85 }] });
+export const limitStock = (x) => stockOf([made(0.8, 'Half', 3, x / 2), made(0.8, 'Under', 1, x / 2 - 0.01), ...UNPRICED], [made(0.85, 'Over', 1, x / 2 + 0.01)]);
+// The whole stock comes to 3/4 of `x`: Half and two of Eighth. The two Twins share a name, so the function refuses them: they are no part of the whole stock.
+export const smallStock = (x) => stockOf([made(0.8, 'Half', 1, x / 2), ...UNPRICED, made(0.8, 'Twin', 1, x), made(0.8, ' Twin ', 1, x), made(0.8, 'Gone', 0, x)], [made(0.85, 'Eighth', 2, x / 8)]);
 const run = mkdtempSync(join(tmpdir(), 'pokemon-store-test-'));
 const KEY = join(run, 'key.pem');
 const CERT = join(run, 'cert.pem');

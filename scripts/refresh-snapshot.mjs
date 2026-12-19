@@ -3,7 +3,7 @@
 // Source: the argument, else SNAPSHOT_FROM, else the default below. site/index.html is edited by hand, not produced here.
 // Target: site/snapshot.json, or SNAPSHOT_TO (used by the test, which must not touch the real file).
 // The source is read and checked first: a file that is not JSON, holds no product rows, holds a row that is not a product
-// (name, whole qty, market and tcg a price or null) or holds neither of the page's two lists is refused and the target is left as it was.
+// (name, whole qty, market a price above 0, tcg a price or null) or holds neither of the page's two lists is refused and the target is left as it was.
 import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 
 const refuse = (why) => { console.error(`refresh-snapshot: ${why}; site/snapshot.json was not changed`); process.exit(1); };
@@ -18,7 +18,7 @@ if (!data || !Array.isArray(data.portfolios)) refuse(`${from} has no portfolios 
 const PAGE_LISTS = ['Pops min 80%', 'Pops min 85%'];
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isName = (x) => typeof x === 'string' && x.trim() !== '';
-const isPrice = (x) => x === null || (typeof x === 'number' && Number.isFinite(x) && x >= 0);
+const isNumber = (x) => typeof x === 'number' && Number.isFinite(x);
 let rows = 0;
 data.portfolios.forEach((p, i) => {
   const at = `${from}: portfolio ${i + 1}`;
@@ -30,7 +30,8 @@ data.portfolios.forEach((p, i) => {
     if (!isObj(it)) refuse(`${row} is not an object`);
     if (!isName(it.name)) refuse(`${row} has no name`);
     if (!Number.isInteger(it.qty) || it.qty < 0) refuse(`${row} has a qty that is not a whole number of 0 or more`);
-    for (const k of ['market', 'tcg']) if (!isPrice(it[k])) refuse(`${row} has a ${k} that is not a number of 0 or more, or null`);
+    if (!isNumber(it.market) || it.market <= 0) refuse(`${row} (${it.name.trim()}) has a market that is not a number above 0`);
+    if (it.tcg !== null && (!isNumber(it.tcg) || it.tcg < 0)) refuse(`${row} has a tcg that is not a number of 0 or more, or null`);
     rows += 1;
   });
 });

@@ -29,7 +29,9 @@ try {
     ['an empty file', '', 'is not valid JSON'],
     ['a row that is not a product', JSON.stringify({ portfolios: [{ name: 'x', items: [1] }] }), 'portfolio 1, item 1 is not an object'],
     ['a qty that is a string', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [{ ...row, qty: '2' }] }] }), 'item 1 has a qty that is not a whole number'],
-    ['a negative market', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [row, { ...row, market: -1 }] }] }), 'item 2 has a market that is not a number'],
+    // a product with no price, or none above 0, is named
+    ...[['a negative market', -1], ['a market of null', null], ['a market of 0', 0], ['a market that is a text', '12.50'], ['a market left out', undefined]].map(([what, market]) =>
+      [what, JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [row, { ...row, name: 'Costless Box ', market }] }] }), 'item 2 (Costless Box) has a market that is not a number above 0']),
     ['a tcg left out', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [{ name: 'made up', qty: 1, market: 1 }] }] }), 'item 1 has a tcg that is not a number'],
     ['an item with no name', JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [{ ...row, name: ' ' }] }] }), 'item 1 has no name'],
     ['a portfolio with no name', JSON.stringify({ portfolios: [{ items: [row] }] }), 'portfolio 1 has no name'],
@@ -41,7 +43,7 @@ try {
     assert.strictEqual(readFileSync(target, 'utf8'), before, what + ': the target changed');
   }
   // and a good snapshot still goes through, to the temp target
-  const good = run(JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [row, { ...row, qty: 0, market: null }] }, { name: 'Another list', items: [] }] }));
+  const good = run(JSON.stringify({ portfolios: [{ name: 'Pops min 80%', items: [row, { ...row, qty: 0, tcg: 0 }] }, { name: 'Another list', items: [] }] }));
   assert.strictEqual(good.status, 0, good.stderr);
   assert.strictEqual(readFileSync(target, 'utf8'), readFileSync(source, 'utf8'));
   // and the real snapshot of this repo passes the same check
@@ -51,4 +53,4 @@ try {
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }
-console.log('refresh-snapshot.test.mjs: all assertions passed (13 bad snapshots refused with the target unchanged, 1 good one and the real one copied)');
+console.log('refresh-snapshot.test.mjs: all assertions passed (17 bad snapshots refused with the target unchanged, 1 good one and the real one copied)');

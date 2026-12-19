@@ -1,9 +1,9 @@
 // node test/order.test.mjs : the real Pages Function under `wrangler pages dev` (local D1), a local TLS SMTP catcher
 // and the real snapshot. Nothing leaves 127.0.0.1. Every address used here is under .test (reserved, never deliverable).
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { FROM, OWNER, ROOT, TMP, mails, rejectRcpt, startDev, stopAll } from './helpers.mjs';
+import { FROM, MINIMUM, MINIMUMS, OWNER, ROOT, copyProject, limitStock, mails, rejectRcpt, smallStock, startDev, stopAll } from './helpers.mjs';
 
 const ORIGIN = 'https://pokemon.rahimkapadia.com';
 const snapshot = JSON.parse(readFileSync(join(ROOT, 'site/snapshot.json'), 'utf8'));
@@ -12,28 +12,26 @@ const html = readFileSync(join(ROOT, 'site/index.html'), 'utf8');
 const pageSrc = html.slice(html.indexOf('const PORTFOLIOS'), html.indexOf('let portfolios'));
 const page = new Function(pageSrc + '; return { PORTFOLIOS, ORDER_ENDPOINT, averageOf, priceOf, money };')();
 
-// A copy of the project with a small made-up snapshot, because the real file has no rows without a price or with a shared name.
-const ALT = join(TMP, 'alt');
-for (const d of ['functions/api', 'site']) mkdirSync(join(ALT, d), { recursive: true });
-for (const f of ['functions/api/order.js', 'site/index.html', 'wrangler.toml']) cpSync(join(ROOT, f), join(ALT, f));
-writeFileSync(join(ALT, 'site/snapshot.json'), JSON.stringify({ asOf: 'made up', tcgAsOf: null, portfolios: [
+// A copy of the project with a small made-up snapshot, because the real file has no rows without a price, with a price of 0 or with a shared name.
+const ALT = copyProject('alt', 1, { asOf: 'made up', tcgAsOf: null, portfolios: [
   { name: 'Pops min 80%', items: [
     { name: 'Both ', qty: 3, market: 122.07, tcg: 119.19 }, { name: 'Cent', qty: 3, market: 10.01, tcg: 10.02 }, { name: 'Alone', qty: 3, market: 122.07, tcg: null },
-    { name: 'Dash', qty: 3, market: null, tcg: 119.19 }, { name: 'Twin', qty: 3, market: 5, tcg: 5 }, { name: ' Twin ', qty: 3, market: 9, tcg: 9 }, { name: 'Gone', qty: 0, market: 5, tcg: 5 },
+    { name: 'Dash', qty: 3, market: null, tcg: 119.19 }, { name: 'Zero', qty: 3, market: 0, tcg: 0 }, { name: 'Speck', qty: 3, market: 0.005, tcg: 0.005 }, { name: 'Twin', qty: 3, market: 5, tcg: 5 }, { name: ' Twin ', qty: 3, market: 9, tcg: 9 }, { name: 'Gone', qty: 0, market: 5, tcg: 5 },
     { name: 'Half', qty: 3, market: 24.15, tcg: 24.12 }] },
   { name: 'Pops min 85%', items: [{ name: 'Both', qty: 1, market: 122.07, tcg: 119.19 }] },
-  { name: 'Personal collection', items: [{ name: 'Mine', qty: 1, market: 1, tcg: 1 }] }] }));
+  { name: 'Personal collection', items: [{ name: 'Mine', qty: 1, market: 1, tcg: 1 }] }] });
+const LOW = copyProject('low', 1); // the project and the real snapshot with a minimum of $1; the minimum has its own tests below
 
 const UNSET = [['SMTP_PASS', ''], ['SMTP_USER', ''], ['ORDER_TO', ''], ['ORDER_TO', 'not an address']];
 // Started one after the other: instances started at the same moment collide on a port.
-const main = await startDev();
-const noStore = await startDev({ schema: false });
-const noTrust = await startDev({ trustCatcher: false });
+const main = await startDev({ root: LOW });
+const noStore = await startDev({ root: LOW, schema: false });
+const noTrust = await startDev({ root: LOW, trustCatcher: false });
 const alt = await startDev({ root: ALT });
-const noSecrets = await startDev({ vars: { SMTP_USER: '', SMTP_PASS: '', ORDER_TO: '' } }); // the state of the first deploy: no secret set yet
+const noSecrets = await startDev({ root: LOW, vars: { SMTP_USER: '', SMTP_PASS: '', ORDER_TO: '' } }); // the state of the first deploy: no secret set yet
 const unset = [];
-for (const [k, v] of UNSET) unset.push(await startDev({ vars: { [k]: v } }));
-const v6 = await startDev(); // its own count, for the IPv6 cases
+for (const [k, v] of UNSET) unset.push(await startDev({ root: LOW, vars: { [k]: v } }));
+const v6 = await startDev({ root: LOW }); // its own count, for the IPv6 cases
 
 // The function's own two key helpers, taken from its source (the module itself cannot be imported into Node: it imports cloudflare:sockets).
 const fnSrc = readFileSync(join(ROOT, 'functions/api/order.js'), 'utf8');
@@ -450,18 +448,21 @@ await test('TLS from the start is checked: a runtime that does not trust the cat
   assert.match(noTrust.log, /order mail failed/);
 });
 
-await test('a second snapshot (made here): Collectr alone, no Collectr price, two rows with one name', async () => {
+await test('a second snapshot (made here): Collectr alone, no price or a price of 0, two rows with one name', async () => {
   const send = async (items) => (await post(order({ items }), { dev: alt })).status;
   const l = (name, portfolio = 'Pops min 80%', qty = 1) => ({ tab: portfolio.slice(-3), portfolio, name, qty, priceEach: 1 });
-  assert.equal(await send([l('Both'), l('Cent'), l('Alone'), l('Dash', undefined, 2), l('Both', 'Pops min 85%'), l('Half')]), 200);
+  assert.equal(await send([l('Both'), l('Cent'), l('Alone'), l('Both', 'Pops min 85%'), l('Half')]), 200);
   const body = mails[0].body;
   for (const want of ['- [80%] Both x 1: $96.50 each = $96.50',     // 120.63 x 0.80 = 96.504
     '- [80%] Cent x 1: $8.01 each = $8.01',                          // from the unrounded average 10.015, not from 10.02
     '- [80%] Alone x 1: $97.66 each = $97.66',                       // TCGplayer missing: Collectr alone
-    '- [80%] Dash x 2: no price',                                    // no Collectr market: no price
     '- [85%] Both x 1: $102.54 each = $102.54',                      // 120.63 x 0.85 = 102.5355
     '- [80%] Half x 1: $19.31 each = $19.31',                        // average 24.135 is the float 24.134999...
-    'Total: $324.02 (lines with no price not counted)']) assert.ok(body.includes(want), want + '\n' + body);
+    'Total: $324.02']) assert.ok(body.split('\n').includes(want), want + '\n' + body);
+  // No Collectr market, a market of 0 and a price that rounds to 0 cents: not in the store, so refused like a product that is gone, also beside one that is there.
+  for (const name of ['Dash', 'Zero', 'Speck']) for (const items of [[l(name)], [l('Both'), l(name)]]) {
+    assert.match((await refused(400, order({ items, email: 'none@buyers.test' }), { dev: alt })).json.error, /^A product in the order is not on the list now\. The stock has changed/, name);
+  }
   assert.equal(await send([l('Twin')]), 400);                        // two rows share the name: refused, not guessed
   assert.equal(await send([l('Gone')]), 400);                        // stock 0
   assert.equal(await send([l('Mine', 'Personal collection')]), 400); // a portfolio that is not one of the two
@@ -476,6 +477,58 @@ await test('total limit: 100 orders a day over all buyers; one was counted above
   console.log(`       105 at once from 105 IPs after 1 counted order: ${count(200)} x 200, ${count(429)} x 429, mails ${mails.length}`);
   assert.deepEqual([count(200), count(429), mails.length], [99, 6, 99]);
   assert.match(answers.find((r) => r.status === 429).json.error, /Too many orders today/);
+});
+
+const part = (name, qty, portfolio = 'Pops min 80%') => ({ tab: portfolio.slice(-3), portfolio, name, qty, priceEach: 1 });
+const over = part('Over', 1, 'Pops min 85%'), dollars = (x) => '$' + x.toLocaleString('en-US');
+for (const x of MINIMUMS) await test(`minimum ${dollars(x)}: a cent under is refused, exactly and a cent over pass, by the server's own prices; a refusal mails and counts nothing`, async () => {
+  const dev = await startDev({ root: copyProject('min-' + x, x, limitStock(x)) });
+  try {
+    const ip = freshIp(), email = 'limit@buyers.test';
+    const words = (c) => `The minimum order is ${dollars(x)}. This order comes to ${usd(c)}.`;
+    for (const [items, comes] of [[[part('Half', 1), part('Under', 1)], x - 0.01], [[part('Half', 1)], x / 2], [[over], x / 2 + 0.01],
+      [[{ ...part('Half', 1), priceEach: x * 9, cents: x * 900 }], x / 2], [[{ ...part('Half', 1), total: x * 9 }], x / 2]]) { // prices and totals in the request are never read
+      assert.equal((await refused(400, { ...order({ items, email }), total: x * 9, minimum: 0 }, { dev, ip })).json.error, words(comes), JSON.stringify(items));
+    }
+    // The checks of the lines come first, with their own words.
+    assert.match((await refused(400, order({ items: [part('Half', 4)], email }), { dev, ip })).json.error, /^A quantity is more than what is in stock now/);
+    for (const name of ['Dash', 'Zero']) assert.match((await refused(400, order({ items: [part('Half', 2), part(name, 1)], email }), { dev, ip })).json.error, /^A product in the order is not on the list now/);
+    // 8 refusals above, and the count is still at 0: five orders pass for the connection and three of them for the email.
+    for (const [k, [items, total]] of [[[part('Half', 2)], x], [[part('Half', 1), over], x + 0.01], [[part('Half', 1), part('Under', 1), over], x * 1.5], [[part('Half', 3)], x * 1.5], [[part('Half', 2)], x]].entries()) {
+      const r = await post(order({ items, email: k < 3 ? email : '' }), { dev, ip });
+      assert.deepEqual([r.status, r.json, mails.length], [200, { ok: true }, k < 3 ? 2 : 1], JSON.stringify(items));
+      for (const m of mails) assert.ok(m.body.includes('Total: ' + usd(total)), m.body);
+    }
+    await refused(429, order({ items: [part('Half', 2)] }), { dev, ip });
+  } finally { dev.stop(); }
+});
+
+await test('the whole stock is worth less than the minimum: an order of all of it passes, nothing smaller', async () => {
+  const x = MINIMUM, dev = await startDev({ root: copyProject('min-all', x, smallStock(x)) });
+  try {
+    const eighth = (n) => part('Eighth', n, 'Pops min 85%'), all = [part('Half', 1), eighth(2)]; // the two with no price and the two with one name are not in it
+    for (const [items, comes] of [[[all[0]], x / 2], [[eighth(2)], x / 4], [[all[0], eighth(1)], x * 0.625]]) {
+      assert.equal((await refused(400, order({ items }), { dev })).json.error, `The minimum order is ${dollars(x)}. All our stock together is less, so an order has to take all of it. This order comes to ${usd(comes)}.`);
+    }
+    assert.equal((await post(order({ items: all }), { dev })).status, 200);
+    assert.ok(mails.length === 1 && mails[0].body.includes('Total: ' + usd(x * 0.75)));
+  } finally { dev.stop(); }
+});
+
+await test('the project as it is, real minimum and real snapshot: an order that reaches it passes, its cheapest product alone does not', async () => {
+  const dev = await startDev();
+  try {
+    const rows = page.PORTFOLIOS.flatMap((t) => { const items = snapshot.portfolios.find((p) => p.name === t.name).items; return items.filter((i) => i.qty > 0 && items.filter((j) => j.name.trim() === i.name.trim()).length === 1).map((i) => [part(i.name, i.qty, t.name), Math.round(price(i, t.rate) * 100)]); });
+    const worth = rows.reduce((s, [l, c]) => s + c * l.qty, 0);
+    const items = []; let sum = 0;
+    for (const [l, c] of rows) if (sum < MINIMUM * 100 || worth < MINIMUM * 100) { items.push(l); sum += c * l.qty; }
+    const r = await post(order({ items, email: 'real@buyers.test' }), { dev });
+    assert.deepEqual([r.status, r.json, mails.length], [200, { ok: true }, 2]);
+    assert.ok(mails[0].body.includes('Total: ' + usd(sum / 100)), mails[0].body);
+    const [least, c] = rows.reduce((a, b) => (b[1] < a[1] ? b : a));
+    if (c < MINIMUM * 100 && rows.length > 1) await refused(400, order({ items: [{ ...least, qty: 1 }] }), { dev });
+    console.log(`       real minimum ${dollars(MINIMUM)}, stock worth ${usd(worth / 100)}: an order of ${usd(sum / 100)} passed, one of ${usd(c / 100)} did not`);
+  } finally { dev.stop(); }
 });
 
 await test('every row: the price the page shows equals the price in the function\'s mail', async () => {
@@ -508,8 +561,8 @@ await test('the project: the page and the snapshot are served as files, the endp
   const pattern = fnSrc.match(/const EMAIL = (\/.*\/);/)[1];
   assert.ok(!pattern.includes('%'));
   assert.equal(html.split(`if (email && !${pattern}.test(email))`).length - 1, 1);
-  // and a name with the function's own fold and characters
-  for (const line of [/^const plain = .*;$/m, /^const NAME_CHARS = .*;$/m]) assert.equal(html.match(line)?.[0], fnSrc.match(line)[0]);
+  // and a name with the function's own fold and characters, and the minimum is the same number, in whole dollars
+  for (const line of [/^const plain = .*;$/m, /^const NAME_CHARS = .*;$/m, /^const MINIMUM = [1-9]\d*;/m]) assert.equal(html.match(line)?.[0], fnSrc.match(line)[0]);
 });
 
 await stopAll();

@@ -52,15 +52,14 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pitch { width: 100%; padding: 6px 0 12px; background: var(--sky); position: relative; }
 .only { font: 400 24px/1.1 var(--sign); letter-spacing: .02em; text-align: center; margin-bottom: 10px; }
 .pitch b { display: block; font-weight: 700; font-size: clamp(26px, 8.2vw, 34px); line-height: 1.08; letter-spacing: -.01em; margin-bottom: 6px; }
-.say { font-size: 16px; line-height: 1.35; }
+.say { font-size: 16px; line-height: 1.35; text-wrap: pretty; }
 .pitch .btn { display: none; }
 .roof { height: 26px; border-top: 7px solid var(--ink); background: var(--stucco) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='19'%3E%3Cpath d='M0 0h44L22 17z' fill='%23fff' stroke='%2314213d' stroke-width='2'/%3E%3C/svg%3E") repeat-x center top; }
 .neon { animation: strike 1.5s steps(1) 1 both .3s; }
 @keyframes strike { 0%, 18%, 30%, 44% { opacity: .18 } 12%, 24%, 52%, 100% { opacity: 1 } }
-/* Nothing in stock: NO is lit too, and the pitch does not say "in stock" */
+/* Nothing in stock: NO is lit too */
 .no { fill: #4a5878; }
 .sold-out .no { fill: #ff9d8a; }
-.sold-out .have { display: none; }
 
 /* Wall: the lists */
 .wall { background: var(--stucco); padding-top: 12px; padding-bottom: 48px; }
@@ -73,11 +72,12 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .l80 { --c: var(--red); } .l85 { --c: var(--teal); }
 .effect { margin-top: 12px; font-size: 16px; line-height: 1.35; }
 .effect b { display: block; font-weight: 700; font-size: 19px; line-height: 1.2; text-wrap: balance; }
+.least { margin-top: 2px; font-weight: 700; font-size: 18px; line-height: 1.3; }
 .asof { margin: 4px 0 10px; font-size: 14px; line-height: 1.3; }
 .empty { padding: 14px 0; }
 #panel .empty { padding: 40px 16px; text-align: center; background: var(--white); border-radius: 6px; }
 /* After 6 seconds without a list the phone number takes the place of "Loading", with no script: an old phone may refuse the whole script. .failed: at once. */
-.empty span { display: block; }
+.empty > span { display: block; }
 .loading { animation: loading-ends 0s 6s forwards; }
 .late { animation: late-waits 0s 6s backwards; }
 @keyframes loading-ends { to { height: 0; visibility: hidden } }
@@ -92,9 +92,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 div.thumb { background: #eef0f4; border-radius: 4px; }
 .name { font: 600 17px/1.2 var(--body); align-self: end; overflow-wrap: anywhere; }
 /* Motel key fob: the one loud thing on a card */
-.price { justify-self: start; min-width: 186px; max-width: calc(100% + 12px); height: 58px; margin: 6px 0 4px -6px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 16px 0 30px; color: var(--white); font-weight: 700; font-size: 27px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; background: center / 100% 100% no-repeat; }
-.price small { font-size: 14px; font-weight: 500; align-self: end; padding-bottom: 18px; }
-.price.none { font-size: 16px; white-space: normal; }
+.price { justify-self: start; min-width: 186px; max-width: calc(100% + 12px); height: 58px; margin: 6px 0 4px -6px; display: flex; align-items: center; justify-content: center; padding: 0 16px 0 30px; color: var(--white); font-weight: 700; font-size: 27px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; background: center / 100% 100% no-repeat; }
+.price small { font-size: 14px; font-weight: 500; align-self: end; margin-left: 4px; padding-bottom: 18px; } /* a margin: Safari before 14.1 has no gap in a flex row */
 @media (max-width: 699px) { .long .price { font-size: 22px; } .long .mkt { font-size: 12px; } } /* $1,000.00 and more */
 .l80 .price { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 58' preserveAspectRatio='none'%3E%3Cpath d='M9 29 36 8h114l27 21-27 21H36z' fill='%23c2212e' stroke='%23c2212e' stroke-width='14' stroke-linejoin='round'/%3E%3Ccircle cx='17' cy='29' r='6' fill='%23fff' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E"); }
 .l85 .price { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 58' preserveAspectRatio='none'%3E%3Cpath d='M9 29 36 8h114l27 21-27 21H36z' fill='%2307636b' stroke='%2307636b' stroke-width='14' stroke-linejoin='round'/%3E%3Ccircle cx='17' cy='29' r='6' fill='%23fff' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E"); }
@@ -138,6 +137,9 @@ div.thumb { background: #eef0f4; border-radius: 4px; }
 .total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 700; font-size: 17px; line-height: 1.2; padding-top: 16px; }
 .total b { font-size: 28px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .terms { margin-top: 8px; }
+.short { display: block; font-weight: 600; text-wrap: balance; }
+#total .short { margin-top: 6px; color: var(--red); }
+.bar .short { margin-top: 3px; color: var(--sun); font-size: 14px; line-height: 1.15; }
 form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 label { display: block; font-weight: 600; scroll-margin-top: 12px; }
 label span { font-weight: 400; }
@@ -192,7 +194,7 @@ form .btn { min-height: 58px; font-size: 21px; }
   .pitch .btn { display: inline-flex; margin-top: 20px; }
   .wall { padding-top: 18px; }
   .lists { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 28px; margin-bottom: 16px; }
-  .tabs { grid-template-columns: 210px 210px; grid-row: span 2; }
+  .tabs { grid-template-columns: 210px 210px; grid-row: span 3; }
   .effect { margin: 0; }
   .effect b { font-size: 20px; }
   .asof { margin: 2px 0 0; }
@@ -244,7 +246,7 @@ form .btn { min-height: 58px; font-size: 21px; }
     </div>
     <div class="pitch">
       <p class="only">Only works after you've tried everyone else.</p>
-      <p class="say"><b>Sealed Pokemon for Tampa Bay card stores.</b> Our price is 80% or 85% of market. <span class="have">It is also in stock. </span>Pick your item quantities and they come to your counter, usually the next day.</p>
+      <p class="say"><b>Sealed Pokemon for Tampa Bay card stores.</b> Our price is 80% or 85% of market. <span id="have" hidden>It is also in stock. </span>Pick your item quantities and they come to your counter, usually the next day.</p>
       <a class="btn" href="tel:+16504846374">Call Rahim: (650) 484-6374</a>
     </div>
   </div>
@@ -254,9 +256,11 @@ form .btn { min-height: 58px; font-size: 21px; }
 <main>
   <section class="wall" aria-label="Products in stock">
     <div class="wrap">
+      <h2 class="sr" id="stock-h" hidden>In stock now</h2>
       <div class="lists" id="lists">
         <div class="tabs" role="tablist" aria-label="Price lists" id="tabs" hidden></div>
         <p class="effect" id="effect" hidden></p>
+        <p class="min least" hidden>Minimum order <span class="amount"></span>.</p>
         <p class="asof" id="asof" hidden></p>
       </div>
       <div role="tabpanel" id="panel">
@@ -266,7 +270,7 @@ form .btn { min-height: 58px; font-size: 21px; }
       <div class="board">
         <h2>House rules</h2>
         <ol>
-          <li><h3>Pick as many as you want.</h3><p>One box or all of them. Nothing is charged online.</p></li>
+          <li><h3>Pick as many as you want.</h3><p><span class="min" hidden>Minimum order <span class="amount"></span>. </span>Nothing is charged online.</p></li>
           <li><h3>Rahim calls, then shows up.</h3><p>He confirms from <a class="tel" href="tel:+16504846374">(650) 484-6374</a> and delivers in person in St. Pete and around Tampa Bay. Usually the next day. Order early and it may be the same day.</p></li>
           <li><h3>Inspect every seal before you pay.</h3><p>Hand back anything you don't want, no problem. Pay cash or Zelle for what you keep.</p></li>
           <li><h3>Be as picky as you like at the counter. After that it's yours.</h3><p>Once you pay, all sales are final.</p></li>
@@ -280,7 +284,7 @@ form .btn { min-height: 58px; font-size: 21px; }
       <div>
         <h2 id="order-h" tabindex="-1">Your order</h2>
         <p class="changed" id="changed" hidden></p>
-        <p class="empty" id="cart-empty">Nothing picked yet. Tap + on any product above.</p>
+        <p class="empty" id="cart-empty">Nothing picked yet. Tap + on any product above.<span class="min" hidden>Minimum order <span class="amount"></span>. </span></p>
         <ul class="cart" id="cart"></ul>
         <div id="totals" hidden>
           <div id="total"></div>
@@ -312,6 +316,7 @@ form .btn { min-height: 58px; font-size: 21px; }
         <div><dt>I can't pay online.</dt><dd><strong>Our payment system is a guy named Rahim.</strong> He takes cash or Zelle, in person, after you have checked everything.</dd></div>
         <div><dt>I want 30 days to pay.</dt><dd><strong>Terms: net zero days.</strong> Payment is due on the spot, and only for what you keep.</dd></div>
         <div><dt>You got that price off the internet.</dt><dd><strong>Yes, we looked it up. Twice.</strong> Collectr and TCGplayer, averaged. Both numbers are on every item.</dd></div>
+        <div class="min" hidden><dt>I only need one box.</dt><dd><strong>Rahim doesn't start the car for less than <span class="amount"></span>.</strong> Minimum order <span class="amount"></span>. Hand back anything you don't want when it gets there.</dd></div>
         <div><dt>Let me talk to someone else.</dt><dd><strong>Sales rep, driver and complaints department: same guy.</strong> So you only have to explain it once. <a class="tel" href="tel:+16504846374">(650) 484-6374</a></dd></div>
       </dl>
     </section>
@@ -333,7 +338,7 @@ form .btn { min-height: 58px; font-size: 21px; }
 </main>
 </div>
 
-<div class="bar" id="bar" hidden><div class="wrap"><p role="status" id="bar-text"></p><a class="btn" href="#order">Review order</a></div></div>
+<div class="bar" id="bar" hidden><div class="wrap"><p role="status" id="bar-text"></p><a class="btn" id="review" href="#order">Review order</a></div></div>
 
 <script>
 // iPhone Safari 13.4 to 13.7 runs this script but has no replaceChildren. Anything older gets the phone number in #status.
@@ -346,6 +351,7 @@ const PORTFOLIOS = [
   { name: 'Pops min 85%', label: '85%', rate: 0.85 },
 ];
 const SHOW_PRICE = true;    // false hides every price
+const MINIMUM = 500;        // whole dollars, the smallest order; the order function has the same and checks it again
 const ORDER_ENDPOINT = '/api/order';  // URL of the order function: accepts the JSON below and answers 200 { "ok": true }
 
 // The one place that decides how an order reaches Rahim. Swap the body to change the delivery method.
@@ -370,14 +376,14 @@ const el = (tag, props = {}, ...kids) => {
   return n;
 };
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
-// Average = mean of the Collectr and TCGplayer markets; Collectr alone when TCGplayer has none; null (a dash) without Collectr.
+// Average = mean of the Collectr and TCGplayer markets; Collectr alone when TCGplayer has none; null without Collectr.
 const averageOf = (market, tcg) => (num(market) == null ? null : num(tcg) == null ? market : (market + tcg) / 2);
-// Price = the unrounded average x the tab's rate, rounded to the cent; null (a dash) when there is no average.
+// Price = the unrounded average x the tab's rate, rounded to the cent; null when there is no average.
 // The one rounding every shown amount goes through: half-up to the cent (24.135 is $24.14; the float is 24.134999...).
 const cent = (n) => Math.round(n * 100 + 1e-9) / 100;
 const priceOf = (average, rate) => (num(average) == null ? null : cent(average * rate));
 const money = (n) => (n == null ? '—' : '$' + cent(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-const each = (price) => (price == null ? '—' : money(price) + ' each');
+const each = (price) => money(price) + ' each';
 
 let portfolios = [];      // [{name, label, rate, items:[{name, qty, market, tcg, image, average, price, picked, card, line}]}]; card repaints the card, line is the line in the order
 let active = 0;
@@ -471,7 +477,7 @@ function stepper(it, where, onpaint) {
   const set = (v, typing) => {
     setQty(it, v);
     savePicks();
-    renderCart(); // before the buttons: a line that goes hands on its focus, and a disabled button would have lost it
+    renderCart(); // before the buttons: a line at 0 hands on its focus, and a disabled button would have lost it
     for (const p of [it.card, it.line && it.line.paint]) if (p) p(typing && p === paint);
     renderTabs();
   };
@@ -497,7 +503,7 @@ function card(p, it, first) {
   const line = (label, value) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: money(value) }));
   const foot = el('div', { className: 'foot' });
   if (SHOW_PRICE) {
-    row.append(it.price == null ? el('p', { className: 'price none', textContent: 'No market price yet' }) : el('p', { className: 'price' }, money(it.price), el('small', { textContent: ' each' })));
+    row.append(el('p', { className: 'price' }, money(it.price), el('small', { textContent: ' each' })));
     foot.append(el('dl', { className: 'mkt' }, line('Collectr Market Price', num(it.market)), line('TCGplayer Market Price', num(it.tcg)), line('Average Market Price', it.average)));
   }
   foot.append(box);
@@ -513,6 +519,7 @@ const unbroken = (...sentences) => sentences.flatMap((t) => [el('span', { classN
 function renderPanel() {
   const p = portfolios[active];
   document.body.classList.toggle('sold-out', !p);
+  $('have').hidden = $('stock-h').hidden = !p; // "in stock" is said only once there are products on the page
   $('effect').hidden = !p || !SHOW_PRICE;
   $('asof').hidden = !p;
   if (!p) {
@@ -535,22 +542,36 @@ function renderPanel() {
 }
 
 // Same arithmetic as the order function: whole cents per unit, times the quantity, then added up.
-const lineCents = (it) => (it.price == null ? null : Math.round(it.price * 100) * it.picked);
+const lineCents = (it) => Math.round(it.price * 100) * it.picked;
 
-const eachOf = (label, it) => (it.price == null ? 'No price yet' : each(it.price) + ', ' + label + ' of market');
-const sumOf = (it) => (!SHOW_PRICE ? '' : it.price == null ? 'no price' : money(lineCents(it) / 100));
-const unpriced = (items) => (SHOW_PRICE ? items.filter(({ item }) => item.price == null).length : 0);
-const totalOf = (items) => money(items.reduce((s, { item }) => s + (lineCents(item) ?? 0), 0) / 100);
+const eachOf = (label, it) => each(it.price) + ', ' + label + ' of market';
+const sumOf = (it) => (SHOW_PRICE ? money(lineCents(it) / 100) : '');
+const totalCents = (items) => items.reduce((s, { item }) => s + lineCents(item), 0);
+const totalOf = (items) => money(totalCents(items) / 100);
+const MIN = '$' + MINIMUM.toLocaleString('en-US');
+// What an order under the minimum lacks, in words; '' when nothing. The order function's rule: while the whole stock is worth less than the
+// minimum, an order of the whole stock passes. Two products with one name cannot be ordered, so they are not in it.
+function shortOf(items) {
+  const left = MINIMUM * 100 - totalCents(items), stock = portfolios.flatMap((p) => p.items.filter((i) => !i.twin));
+  if (left <= 0) return '';
+  if (stock.reduce((s, i) => s + Math.round(i.price * 100) * i.qty, 0) >= MINIMUM * 100) return money(left / 100) + ' more to reach the ' + MIN + ' minimum.';
+  return stock.every((i) => i.picked === i.qty) ? '' : 'All our stock together is under the ' + MIN + ' minimum, so an order has to take all of it.';
+}
+let shortWas = ''; // the words shown now
 const totalRow = (items) => (SHOW_PRICE && items.length ? [el('p', { className: 'total' },
-  'Total if you keep everything' + (unpriced(items) ? ' (items with no price not counted)' : '') + ' ', el('b', { textContent: totalOf(items) }))] : []);
+  'Total if you keep everything ', el('b', { textContent: totalOf(items) }))] : []);
 
 // One product in the order, with its own minus and plus.
 function cartLine(label, it) {
   const sum = el('span', { className: 'sum' });
   const { box, input, cap, paint } = stepper(it, ', in your order', () => { sum.textContent = sumOf(it); });
-  // Typed down to 0, the line goes a moment after the field is left: at once would move Send order away from under the tap that left it.
-  input.onfocus = () => { it.line.typing = true; };
-  input.onblur = () => setTimeout(() => { if (it.line && document.activeElement !== input) { it.line.typing = false; renderCart(); } }, 400);
+  // At 0 the line stays in place for a moment after the last press, or after the field is left: gone at once, a quick extra tap on minus
+  // would meet the next product, and the tap that leaves the field would miss Send order.
+  let timer;
+  const leave = () => { clearTimeout(timer); timer = setTimeout(() => { if (it.line && it.line.li === li && document.activeElement !== input) { it.line.stays = false; renderCart(); } }, 400); };
+  box.addEventListener('click', () => { it.line.stays = true; leave(); }, true); // before the button's own click
+  input.onfocus = () => { it.line.stays = true; };
+  input.onblur = leave;
   const li = el('li', { className: hue(label) }, el('div', { className: 'n' }, it.name, SHOW_PRICE ? el('span', { textContent: eachOf(label, it) }) : ''), box, sum, cap);
   paint();
   return { li, paint };
@@ -562,20 +583,23 @@ function renderCart() {
   // A line stays the same element while it is in the order, so the button or field in use keeps its focus.
   let n = 0;
   for (const p of portfolios) for (const it of p.items) {
-    if (it.picked || (it.line && it.line.typing)) {
+    if (!it.picked && it.line && document.activeElement.matches('#cart button') && it.line.li.contains(document.activeElement)) $('order-h').focus({ preventScroll: true });
+    if (it.picked || (it.line && it.line.stays)) {
       it.line = it.line || cartLine(p.label, it);
       if ($('cart').children[n] !== it.line.li) $('cart').insertBefore(it.line.li, $('cart').children[n] || null);
       n += 1;
     } else if (it.line) {
-      if (it.line.li.contains(document.activeElement)) $('order-h').focus({ preventScroll: true });
       it.line.li.remove();
       it.line = null;
     }
   }
   $('cart-empty').hidden = n > 0;
   $('totals').hidden = !units;
-  $('total').replaceChildren(...totalRow(rows));
-  $('bar-text').replaceChildren(units + (units === 1 ? ' item' : ' items') + (unpriced(rows) ? ', some with no price' : '') + ' ', ...(SHOW_PRICE ? [el('b', { textContent: totalOf(rows) })] : []));
+  const short = units ? shortOf(rows) : '', shortIn = (tag) => (short ? [el(tag, { className: 'short', textContent: short })] : []);
+  if (shortWas !== short && $('err').textContent === shortWas) clearFail(); // Send order's refusal said the old amount
+  shortWas = short;
+  $('total').replaceChildren(...totalRow(rows), ...shortIn('p'));
+  $('bar-text').replaceChildren(units + (units === 1 ? ' item ' : ' items '), ...(SHOW_PRICE ? [el('b', { textContent: totalOf(rows) })] : []), ' ', ...shortIn('span'));
   const appears = $('bar').hidden && units > 0 && $('thanks').hidden;
   $('bar').hidden = !units || !$('thanks').hidden;
   if (appears) document.activeElement.scrollIntoView({ block: 'nearest' }); // the page just got shorter: keep the field or button in use whole
@@ -658,6 +682,7 @@ $('form').onsubmit = async (e) => {
   const name = f.name.value.trim(), store = f.store.value.trim(), phone = f.phone.value.trim(), email = f.email.value.trim(), note = f.note.value.trim();
   const rows = picked();
   if (!rows.length) return fail('Pick at least one product before you send the order.');
+  if (shortOf(rows)) return fail(shortOf(rows));
   if (!name || !nameOk(name)) return failField(f.name, 'Your name', nameWords(name));
   if (!store || !nameOk(store, true)) return failField(f.store, 'Store name', nameWords(store, true));
   if (phone.replace(/\D/g, '').length < 10) return failField(f.phone, 'Phone', phoneWords(phone));
@@ -687,9 +712,15 @@ $('form').onsubmit = async (e) => {
   clearPicks(); // last: when the cursor leaves a quantity field above, its change event saves the picks again
 };
 
+// While any of the order is on screen, from its heading to Send order, the bar has no button that leads to it: hidden, not taken out, so nothing moves.
+// The white edge above the heading does not count: there the buyer is still at the products or the rules. Without IntersectionObserver the button stays.
+if (window.IntersectionObserver) new IntersectionObserver((all) => { $('review').style.visibility = all[all.length - 1].isIntersecting ? 'hidden' : ''; },
+  { root: $('page') }).observe($('order').firstElementChild);
 // A field or a tabbed-to control that is cut off at the edge of the page comes whole into view; browsers leave the last pixels behind the edge.
 // Not for a pressed button: it would move from under the finger.
 if (window.CSS && CSS.supports('selector(:focus-visible)')) $('page').addEventListener('focusin', (e) => { if (e.target.matches('#page :focus-visible')) e.target.scrollIntoView({ block: 'nearest' }); });
+document.querySelectorAll('.amount').forEach((e) => { e.textContent = MIN; });
+document.querySelectorAll('.min').forEach((e) => { e.hidden = false; });
 $('page').focus({ preventScroll: true }); // the part that scrolls: the arrow keys and Page Down work at once
 
 fetch('snapshot.json', { cache: 'no-cache' })
@@ -700,11 +731,11 @@ fetch('snapshot.json', { cache: 'no-cache' })
     const norm = (s) => String(s).trim().toLowerCase();
     portfolios = PORTFOLIOS.map((want) => {
       const found = (data.portfolios || []).find((p) => norm(p.name) === norm(want.name));
-      const items = ((found && found.items) || []).filter((i) => i.qty > 0)
-        .map((i) => {
-          const average = averageOf(i.market, i.tcg);
-          return { ...i, name: String(i.name).trim(), average, price: priceOf(average, want.rate), picked: 0 };
-        });
+      const rows = ((found && found.items) || []).map((i) => {
+        const average = averageOf(i.market, i.tcg);
+        return { ...i, name: String(i.name).trim(), average, price: priceOf(average, want.rate), picked: 0 };
+      }).filter((i) => i.price > 0); // a product with no price is not in the store; the order function leaves the same ones out
+      const items = rows.filter((i) => i.qty > 0).map((i) => ({ ...i, twin: rows.filter((j) => j.name === i.name).length > 1 }));
       return { ...want, items };
     }).filter((p) => p.items.length); // a list with no products gets no tab, so the first tab that opens has products
     loadPicks();

@@ -10,21 +10,12 @@ import snapshot from '../../site/snapshot.json';
 const ALLOWED_ORIGINS = ['https://pokemon.rahimkapadia.com'];
 const FROM = 'PokemonOrder@rahimkapadia.com';
 const TABS = { 'Pops min 80%': { tab: '80%', rate: 0.80 }, 'Pops min 85%': { tab: '85%', rate: 0.85 } };
+const MINIMUM = 500; // whole dollars; the test checks that the page has the same
 const MAX_BODY = 20 * 1024; // bytes
 const MAX_LINES = 60;
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 const LIMITS = { ip: 5 /* per hour */, email: 3 /* per day */, all: 100 /* per day */ };
-
-// portfolio name -> Map(trimmed product name -> snapshot item; null when two rows share a name, which is refused)
-const STOCK = new Map(snapshot.portfolios.filter((p) => TABS[p.name]).map((p) => {
-  const byName = new Map();
-  for (const it of p.items) {
-    const key = String(it.name).trim();
-    byName.set(key, byName.has(key) ? null : it);
-  }
-  return [p.name, byName];
-}));
 
 // Same arithmetic as the page (index.html averageOf / cent / priceOf). The one rounding: half-up, to whole cents.
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
@@ -35,6 +26,20 @@ const priceCents = (it, rate) => {
   return cents(average * rate);
 };
 const money = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const totalCents = (lines) => lines.reduce((sum, l) => sum + l.cents * l.qty, 0);
+
+// portfolio name -> Map(trimmed product name -> snapshot item; null when two rows share a name, which is refused).
+// A product with no price is not in the store; the page leaves the same ones out.
+const STOCK = new Map(snapshot.portfolios.filter((p) => TABS[p.name]).map((p) => {
+  const byName = new Map();
+  for (const it of p.items.filter((i) => priceCents(i, TABS[p.name].rate) > 0)) {
+    const key = String(it.name).trim();
+    byName.set(key, byName.has(key) ? null : it);
+  }
+  return [p.name, byName];
+}));
+// Everything that can be ordered, both lists.
+const ALL = [...STOCK].flatMap(([list, byName]) => [...byName.values()].filter((it) => it && it.qty > 0).map((it) => ({ qty: it.qty, cents: priceCents(it, TABS[list].rate) })));
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const clean = (s) => String(s).replace(new RegExp(CONTROL, 'g'), ' ').trim();
@@ -61,6 +66,15 @@ function nameRule(label, v, isStore = false) {
 }
 // The usual cause of the two stock refusals: a page left open across the daily stock refresh.
 const CHANGED = 'The stock has changed since the page was opened: reload the page to see what is left.';
+
+// Under the minimum an order passes only when the whole stock is worth less than it and the order holds the whole stock.
+function checkMinimum(lines) {
+  const min = MINIMUM * 100, total = totalCents(lines), units = (all) => all.reduce((n, l) => n + l.qty, 0);
+  if (total >= min) return;
+  const least = 'The minimum order is $' + MINIMUM.toLocaleString('en-US'), comes = ' This order comes to ' + money(total) + '.';
+  if (totalCents(ALL) >= min) bad(least + '.' + comes);
+  if (units(lines) < units(ALL)) bad(least + '. All our stock together is less, so an order has to take all of it.' + comes);
+}
 
 function validate(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) bad('Bad request');
@@ -100,13 +114,13 @@ function validate(body) {
     // Name and price are the server's. line.priceEach is never read.
     return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate) };
   });
+  checkMinimum(lines);
   return { name, store: storeName, phone: phone.trim(), email, note: note.replace(/\r\n?/g, '\n').replace(/[^\S\n]|[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim(), lines };
 }
 
 function orderLines(lines) {
-  const out = lines.map((l) => `- [${l.tab}] ${l.name} x ${l.qty}: ` + (l.cents == null ? 'no price' : `${money(l.cents)} each = ${money(l.cents * l.qty)}`));
-  const total = lines.reduce((sum, l) => sum + (l.cents ?? 0) * l.qty, 0);
-  out.push('', 'Total: ' + money(total) + (lines.some((l) => l.cents == null) ? ' (lines with no price not counted)' : ''));
+  const out = lines.map((l) => `- [${l.tab}] ${l.name} x ${l.qty}: ${money(l.cents)} each = ${money(l.cents * l.qty)}`);
+  out.push('', 'Total: ' + money(totalCents(lines)));
   return out.join('\n');
 }
 
