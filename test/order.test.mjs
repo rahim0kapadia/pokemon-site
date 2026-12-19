@@ -204,13 +204,13 @@ await test('CR or LF (or any control character) in name, phone or email: 400', a
 });
 
 await test('name: required, 80 at most, and nothing that can become a link in the buyer\'s mail', async () => {
-  for (const name of ['', '   ', 'x'.repeat(81), 'http://x', 'http://evil.example', 'evil.example/path', 'visit evil.com', 'a@b.co', 'a@evil.example', 'www.evil', 'WWW.Evil shop', 'Shop.Cards',
+  for (const name of ['', '   ', 'x'.repeat(81), 'http://x', 'http://evil.example', 'evil.example/path', 'visit evil.com', 'a@b.co', 'a@evil.example', 'www.evil', 'WWW.Evil shop', 'Shop.Cards', 'Bob.com', 'St.Pete Bob', 'Bob \u201cwww.x\u201d', 'http\uff1a//x', 'Bob:\uff0f\uff0fx', 'Bob \uff20 x', 'Bob \ufe6b x',
     '\uff57\uff57\uff57\uff0e\uff45\uff56\uff49\uff4c\uff0e\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45', 'visit evil\uff0ecom', // fullwidth forms fold to the plain ones first
-    'Ash <b>', 'Ash: 4', 'Ash = you', 'Ash "Q"', 'Ash [x]', 'Ash_K', 'Ash * K', '. , -', '(&)', 'Ash\u200bKetchum', 7, null, undefined]) {
+    'Ash <b>', 'Ash = you', 'Ash [x]', 'Ash_K', 'Ash * K', '. , -', '(&)', 'Ash\u200bKetchum', 7, null, undefined]) {
     await refused(400, order({ name, email: 'buyer@buyers.test' }));
   }
   let n = 0;
-  for (const name of ['Ash 2', 'Mary (Mom)', 'J&J Cards', "Card Shop #4 / Bay 2 + more!", 'Jos\u00e9 \u5c71\u7530', 'A.J. Smith', '\u5c71'.repeat(80)]) {
+  for (const name of ['Ash 2', 'Mary (Mom)', 'J&J Cards', "Card Shop #4 / Bay 2 + more!", 'Jos\u00e9 \u5c71\u7530', 'A.J. Smith', '\u5c71'.repeat(80), 'Ash: 4', 'Ash "Q"']) {
     const r = await post(order({ name, email: `store${++n}@buyers.test` }));
     assert.equal(r.status, 200, name);
     assert.equal(mails.length, 2, name);
@@ -246,15 +246,33 @@ await test('store: in the order mail right under Name and in the subject; the bu
 });
 
 await test('store: refused like the name (empty, too long, links, @, other characters, control characters, not text)', async () => {
-  for (const store of ['', '   ', 'x'.repeat(81), 'http://x', 'visit evil.com', 'a@b.co', 'Cards @ Tampa', 'www.evil', 'Shop.Cards', 'visit evil\uff0ecom',
-    'Ash <b>', 'Ash: 4', 'Ash_K', 'Cards \ud83d\udd25', '(&)', 'J&J\u200bCards', 'J&J\r\nBcc: victim@buyers.test', 'J&J\nCards', 'J&J\u2028Cards', 'J&J\u0000Cards', 'J&J\u0085Cards', 7, null, true, ['J&J'], { a: 1 }]) {
+  for (const store of ['', '   ', 'x'.repeat(81), 'http://x', 'https://PokeShop.com', 'a@b.co', 'Cards @ Tampa', 'www.evil', 'WWW.PokeShop.com', 'Cards \u201cwww.x\u201d',
+    'http\uff1a//x', 'http\ufe55\uff0f/x', '\uff57\uff57\uff57\uff0ePokeShop.com', 'www\u2024PokeShop.com', 'Cards \uff20 Tampa', 'Cards \ufe6b Tampa', 'Ash <b>', 'Cards\u00a9', 'Ash_K', 'Cards \ud83d\udd25', '(&)', 'J&J\u200bCards', 'J&J\r\nBcc: victim@buyers.test', 'J&J\nCards', 'J&J\u2028Cards', 'J&J\u0000Cards', 'J&J\u0085Cards', 7, null, true, ['J&J'], { a: 1 }]) {
     const r = await refused(400, order({ name: 'Mary', store, email: 'buyer@buyers.test' }));
     assert.match(r.json.error, /^[Ss]tore/, JSON.stringify(store) + ' ' + r.json.error);
   }
   assert.equal((await refused(400, order({ store: '' }))).json.error, 'Store name is required, 80 characters at most');
-  assert.equal((await refused(400, order({ store: '(&)' }))).json.error, 'Store name: letters, numbers, spaces and \' . , - ( ) & / # + ! only');
-  assert.equal((await refused(400, order({ store: 'visit evil.com' }))).json.error, 'Store name: no links or email addresses, and put a space after a period');
-  assert.equal((await refused(400, order({ store: 'J&J\r\nCards' }))).json.error, 'store has a character that is not allowed');
+  assert.equal((await refused(400, order({ store: '(&)' }))).json.error, 'Store name: letters, numbers, spaces and \' " . , : - ( ) & / # + ! \u00ae only');
+  assert.equal((await refused(400, order({ store: 'www.PokeShop.com' }))).json.error, 'Store name: no www. or ://');
+  assert.equal((await refused(400, order({ name: 'Bob.com', store: 'PokeShop.com' }))).json.error, 'Name: no links or email addresses, and put a space after a period');
+  for (const store of ['J&J\r\nCards', 'Haven: "N"\u00ae\r\nBcc: victim']) assert.equal((await refused(400, order({ store }))).json.error, 'store has a character that is not allowed');
+});
+
+await test('store: real store names are taken and reach the owner\'s mail and its subject; the buyer mail holds no store or name text', async () => {
+  let n = 0;
+  for (const [store, want = store] of [['Cards \u2018n\u2019 More', "Cards 'n' More"], ['Cards \u201cN\u201d Collectibles', 'Cards "N" Collectibles'], ['The Card Vault \u2013 Clearwater', 'The Card Vault - Clearwater'],
+    ['The Card Vault \u2014 Clearwater', 'The Card Vault - Clearwater'], ['Game Haven: St Pete'], ["Dragon's Lair Comics & Fantasy\u00ae"], ['PokeShop.com'], ['St.Pete Comics'], ['Bob\u2019s Cards', "Bob's Cards"], ['Haven: "N" \u00ae']]) {
+    const r = await post(order({ name: 'Zelda', store, email: `real${++n}@buyers.test` }));
+    assert.deepEqual([r.status, r.json], [200, { ok: true }], store);
+    assert.equal(mails.length, 2, store);
+    const [toOwner, toBuyer] = mails;
+    assert.equal(toOwner.headers.subject, `Pokemon order: ${want} (Zelda)`);
+    assert.ok(toOwner.body.includes(`\nName: Zelda\nStore: ${want}\nPhone: `), toOwner.body);
+    const l = `- [80%] ${both.name.trim()} x 2: ${usd(price(both, 0.8))} each = ${usd(price(both, 0.8) * 2)}`;
+    assert.equal(toBuyer.body, BUYER_MAIL([l, '', 'Total: ' + usd(price(both, 0.8) * 2)]));
+    assert.equal(toBuyer.headers.subject, 'Your Pokemon order');
+    for (const part of [store, want, 'Zelda']) assert.ok(!toBuyer.raw.includes(part), 'the confirmation holds: ' + part);
+  }
 });
 
 await test('no store key at all (a page left open across this release): accepted, "Store: (not given)", the subject as before', async () => {
@@ -490,6 +508,8 @@ await test('the project: the page and the snapshot are served as files, the endp
   const pattern = fnSrc.match(/const EMAIL = (\/.*\/);/)[1];
   assert.ok(!pattern.includes('%'));
   assert.equal(html.split(`if (email && !${pattern}.test(email))`).length - 1, 1);
+  // and a name with the function's own fold and characters
+  for (const line of [/^const plain = .*;$/m, /^const NAME_CHARS = .*;$/m]) assert.equal(html.match(line)?.[0], fnSrc.match(line)[0]);
 });
 
 await stopAll();

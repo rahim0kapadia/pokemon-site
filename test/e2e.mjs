@@ -140,9 +140,9 @@ await fill(page, { name: 'visit evil.com' });
 await page.locator('#go').click();
 const local = await page.locator('#err').innerText();
 assert.match(local, /^Your name: /);
-await fill(page, { name: 'Mary', store: 'visit evil.com' });
+await fill(page, { name: 'Mary', store: 'visit www.evil.com' });
 await page.locator('#go').click();
-assert.match(await page.locator('#err').innerText(), /^Store name: Please leave out web addresses/);
+assert.match(await page.locator('#err').innerText(), /^Store name: Please write it without https:\/\/ or www\./);
 assert.equal(posts.length, 0);
 assert.equal(mails.length, 0);
 console.log(`bad name "visit evil.com": requests sent ${posts.length}, page error line: ${local}`);
@@ -187,7 +187,11 @@ for (const [key, label, value, words] of [
   ['name', 'Your name', 'Cards\u200b Tampa', 'It has a character that cannot be seen. Please delete it all and type it again.'],
   ['name', 'Your name', '   ', 'Please enter your name.'],
   ['store', 'Store name', 'Cards @ Tampa', 'Please leave out the @ sign.'],
-  ['store', 'Store name', 'St.Pete Cards', 'Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.'],
+  ['name', 'Your name', 'Bob.com', 'Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.'],
+  ['store', 'Store name', 'https://PokeShop.com', 'Please write it without https:// or www., like this: PokeShop.com.'],
+  ['store', 'Store name', 'WWW.PokeShop.com', 'Please write it without https:// or www., like this: PokeShop.com.'],
+  ['store', 'Store name', 'info@PokeShop.com', 'Please leave out the @ sign.'],
+  ['store', 'Store name', 'Cards \u201cN\u201d\u00ae🔥', 'Please leave out 🔥 from your store name.'],
   ['store', 'Store name', '*Cards* _Tampa_ 🔥', 'Please leave out * _ 🔥 from your store name.'],
   ['store', 'Store name', 'Cards\u200b Tampa', 'It has a character that cannot be seen. Please delete it all and type it again.'],
   ['store', 'Store name', '   ', 'Please enter your store name.'],
@@ -215,6 +219,24 @@ for (const [key, label, value, words] of [
   console.log(`refused ${key} ${JSON.stringify(value)}: "${words}"`);
 }
 assert.equal(posts.length, 0);
+
+// Real store names go through, and Order sent ends in one period. Each order has its own IP, for the limit of 5 an hour.
+for (const [k, [store, inMail = store]] of [['Cards \u2018n\u2019 More', "Cards 'n' More"], ['Cards \u201cN\u201d Collectibles', 'Cards "N" Collectibles'], ['The Card Vault \u2013 Clearwater', 'The Card Vault - Clearwater'],
+  ['Game Haven: St Pete'], ["Dragon's Lair Comics & Fantasy\u00ae"], ['PokeShop.com'], ['St.Pete Comics'], ['Bob\u2019s Cards', "Bob's Cards"], ['Card Co.']].entries()) {
+  mails.length = 0; posts.length = 0;
+  page = await open({ extraHTTPHeaders: { 'CF-Connecting-IP': '198.18.5.' + (k + 1) } });
+  await pick(page, 0, 1);
+  await fill(page, { ...good, store, email: '' });
+  await page.locator('#go').click();
+  await page.locator('#thanks:visible, #err:visible').first().waitFor();
+  const sentLine = await page.locator('#thanks-name').innerText();
+  assert.deepEqual([await page.locator('#err').textContent(), sentLine], ['', `Thank you, Mary, for the order for ${store === 'Card Co.' ? 'Card Co' : store}.`]);
+  assert.deepEqual(posts.map((p) => p.status), [200]);
+  assert.equal(mails[0].headers.subject, `Pokemon order: ${inMail} (Mary)`);
+  assert.ok(mails[0].body.includes(`\nStore: ${inMail}\n`), mails[0].body);
+  console.log(`store ${JSON.stringify(store)}: "${sentLine}"`);
+  await page.context().close();
+}
 
 // ---- run 6: a tab change from far down the list shows the other list from its top; near the top nothing moves ----
 page = await open();

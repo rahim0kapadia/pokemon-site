@@ -45,15 +45,18 @@ class Refuse extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 const bad = (message) => { throw new Refuse(400, message); };
-// The name and the store name: one rule.
-function nameRule(label, v) {
-  // NFKC folds fullwidth and other look-alike forms to plain ones before the rules below read them.
-  const s = v.normalize('NFKC').trim().replace(/ +/g, ' ');
+// Mirrored in the page; the test checks that both lines are the same text. NFKC folds fullwidth and other look-alike forms to
+// plain ones, then curly quotes and long dashes become plain (after NFKC, which makes some of them), before the rules below read the name.
+const plain = (s) => s.normalize('NFKC').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-');
+const NAME_CHARS = /^[\p{L}\p{M}\p{Nd} '".,:\-()&\/#+!\u00ae]+$/u;
+// The name and the store name: one rule, but a store name may hold a dot followed by letters (PokeShop.com).
+function nameRule(label, v, isStore = false) {
+  const s = plain(v).trim().replace(/ +/g, ' ');
   if (s.length < 1 || s.length > 80) bad(label + ' is required, 80 characters at most');
-  // Letters, digits, spaces and ' . , - ( ) & / # + ! only (store names pass). No colon or @, and no "www." or
-  // dot followed by two letters, so the name cannot carry a link or an address into the buyer's mail.
-  if (!/^[\p{L}\p{M}\p{Nd} '\u2019.,\-()&\/#+!]+$/u.test(s) || !/[\p{L}\p{Nd}]/u.test(s)) bad(label + ': letters, numbers, spaces and \' . , - ( ) & / # + ! only');
-  if (/:\/\/|www\.|@|\.\p{L}{2,}/iu.test(s)) bad(label + ': no links or email addresses, and put a space after a period');
+  // No @, "://" or "www." in either. Both go into the owner's mail only; the buyer's mail holds no client text.
+  if (!NAME_CHARS.test(s) || !/[\p{L}\p{Nd}]/u.test(s)) bad(label + ': letters, numbers, spaces and \' " . , : - ( ) & / # + ! \u00ae only');
+  if (/:\/\/|www\.|@/iu.test(s)) bad(label + (isStore ? ': no www. or ://' : ': no links or email addresses, and put a space after a period'));
+  if (!isStore && /\.\p{L}{2,}/u.test(s)) bad(label + ': no links or email addresses, and put a space after a period');
   return s;
 }
 // The usual cause of the two stock refusals: a page left open across the daily stock refresh.
@@ -75,7 +78,7 @@ function validate(body) {
     if (CONTROL.test(v)) bad(field + ' has a character that is not allowed');
   }
   const name = nameRule('Name', body.name);
-  const storeName = 'store' in store ? nameRule('Store name', store.store) : null;
+  const storeName = 'store' in store ? nameRule('Store name', store.store, true) : null;
 
   if (phone.length > 25 || !/^[0-9 +().#x-]+$/.test(phone) || phone.replace(/\D/g, '').length < 10) {
     bad('Phone: at least 10 digits, 25 characters at most');

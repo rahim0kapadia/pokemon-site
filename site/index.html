@@ -434,9 +434,10 @@ function renderCart() {
 }
 
 function fail(msg) { $('err').textContent = msg; $('err').hidden = false; }
-// The order function's name rule (it checks again): letters, numbers, spaces and ' . , - ( ) & / # + ! with no link or address.
-const NAME_CHARS = /^[\p{L}\p{M}\p{Nd} '\u2019.,\-()&\/#+!]+$/u;
-const nameOk = (s) => { s = s.normalize('NFKC'); return NAME_CHARS.test(s) && !/:\/\/|www\.|@|\.\p{L}{2,}/iu.test(s); };
+// The order function's name rule (it checks again). Only a store name may hold a dot followed by letters (PokeShop.com).
+const plain = (s) => s.normalize('NFKC').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, '-');
+const NAME_CHARS = /^[\p{L}\p{M}\p{Nd} '".,:\-()&\/#+!\u00ae]+$/u;
+const nameOk = (s, isStore) => { s = plain(s); return NAME_CHARS.test(s) && !/:\/\/|www\.|@/iu.test(s) && (isStore || !/\.\p{L}{2,}/u.test(s)); };
 
 // Words for a refused entry. They never decide what is refused: onsubmit does.
 // Names each character that `ok` does not hold, once; emoji side by side count as one. One that cannot be seen is not named.
@@ -449,12 +450,13 @@ function leaveOut(s, ok, from) {
   if (wrong.length > seen.length) words.push('It has a character that cannot be seen. Please delete it all and type it again.');
   return words;
 }
-// `what`: 'your name' or 'your store name'.
-function nameWords(s, what) {
+function nameWords(s, isStore) {
+  const what = isStore ? 'your store name' : 'your name';
   if (!s) return 'Please enter ' + what + '.';
-  s = s.normalize('NFKC');
-  const words = leaveOut(s, NAME_CHARS, what);
-  if (/:\/\/|www\.|\.\p{L}{2,}/iu.test(s)) words.push('Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.');
+  s = plain(s);
+  const words = leaveOut(s.replace(/\u00ae/g, ''), NAME_CHARS, what); // \u00ae is fine, but leaveOut would name it together with an emoji beside it
+  if (isStore && /:\/\/|www\./iu.test(s)) words.push('Please write it without https:// or www., like this: PokeShop.com.');
+  if (!isStore && /:\/\/|www\.|\.\p{L}{2,}/iu.test(s)) words.push('Please leave out web addresses, and put a space after a period: St. Pete, not St.Pete.');
   return words.join(' ');
 }
 function phoneWords(s) {
@@ -508,8 +510,8 @@ $('form').onsubmit = async (e) => {
   const name = f.name.value.trim(), store = f.store.value.trim(), phone = f.phone.value.trim(), email = f.email.value.trim(), note = f.note.value.trim();
   const rows = picked();
   if (!rows.length) return fail('Pick at least one product before you send the order.');
-  if (!name || !nameOk(name)) return failField(f.name, 'Your name', nameWords(name, 'your name'));
-  if (!store || !nameOk(store)) return failField(f.store, 'Store name', nameWords(store, 'your store name'));
+  if (!name || !nameOk(name)) return failField(f.name, 'Your name', nameWords(name));
+  if (!store || !nameOk(store, true)) return failField(f.store, 'Store name', nameWords(store, true));
   if (phone.replace(/\D/g, '').length < 10) return failField(f.phone, 'Phone', phoneWords(phone));
   if (email && !/^[A-Za-z0-9_+-]+(\.[A-Za-z0-9_+-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.[A-Za-z]{2,}$/.test(email)) return failField(f.email, 'Email', emailWords(email));
   if (!ORDER_ENDPOINT) return fail('Online orders are not open yet. Your order was not sent.');
@@ -524,7 +526,7 @@ $('form').onsubmit = async (e) => {
     $('go').disabled = false; $('go').textContent = 'Send order';
     return fail(x.shown ? 'Your order was not sent. ' + x.shown : 'Your order was not sent. Check your connection and send it again.');
   }
-  $('thanks-name').textContent = 'Thank you, ' + name + ', for the order for ' + store + '.';
+  $('thanks-name').textContent = 'Thank you, ' + name + ', for the order for ' + store.replace(/\.+$/, '') + '.';
   $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
   $('thanks-mail').hidden = !email;
   $('thanks-cart').replaceChildren(...sent);

@@ -62,6 +62,9 @@ const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(
 // ---- one `wrangler pages dev` ----
 // root: the project folder to serve. schema: false leaves the local D1 without its table (the "store unavailable" case).
 // trustCatcher: false starts the runtime without the catcher's certificate, as production would see it. vars: overrides ('' = unset).
+// The server runs in its own process group beside a `cat` that reads fd 3, a pipe from this process. However this process ends
+// (SIGKILL too), the pipe closes, cat ends and the sh around it kills the group: the server, its workerd and its esbuild.
+const WATCHED = '{ cat <&3; kill -9 0; } & exec "$0" "$@" 3<&-';
 const running = new Set();
 export async function startDev({ root = ROOT, schema = true, trustCatcher = true, vars = {} } = {}) {
   const persist = mkdtempSync(join(run, 'state-'));
@@ -71,8 +74,8 @@ export async function startDev({ root = ROOT, schema = true, trustCatcher = true
   if (trustCatcher) env.NODE_EXTRA_CA_CERTS = CERT;
   const all = { SMTP_HOST: 'localhost', SMTP_PORT: String(smtp.server.address().port), SMTP_USER: USER, SMTP_PASS: PASS, ORDER_TO: OWNER, ...vars };
   const port = await freePort();
-  const child = spawn(WRANGLER, ['pages', 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--persist-to', persist,
-    ...Object.entries(all).filter(([, v]) => v !== '').flatMap(([k, v]) => ['-b', `${k}=${v}`])], { cwd: root, env, detached: true });
+  const child = spawn('sh', ['-c', WATCHED, WRANGLER, 'pages', 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--persist-to', persist,
+    ...Object.entries(all).filter(([, v]) => v !== '').flatMap(([k, v]) => ['-b', `${k}=${v}`])], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] });
   const dev = { base: `http://127.0.0.1:${port}`, log: '', stop: () => { running.delete(dev); try { process.kill(-child.pid, 'SIGKILL'); } catch {} } };
   child.stdout.on('data', (d) => { dev.log += d; });
   child.stderr.on('data', (d) => { dev.log += d; });
