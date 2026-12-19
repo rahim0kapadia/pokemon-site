@@ -2,210 +2,290 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sealed Pokemon, delivered to your Tampa Bay store</title>
+<!-- resizes-content: with the keyboard open on Android the page gets shorter, so the bar stays above the keyboard -->
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Last Resort: sealed Pokemon for Tampa Bay card stores</title>
+<meta property="og:title" content="Last Resort: sealed Pokemon for Tampa Bay card stores">
 <meta name="description" content="Sealed Pokemon product for Tampa Bay card and game stores. Pick what you want, inspect it in your store, hand back anything you don't want. Pay in person.">
-<meta name="theme-color" content="#eef2ef">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b6e69'/%3E%3Cpath d='M9 23V9h7.5a4.5 4.5 0 0 1 0 9H9m7-0 5 5' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<meta name="theme-color" content="#8cdcdb">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c2212e'/%3E%3Cpath d='M9 23V9h7.5a4.5 4.5 0 0 1 0 9H9m7-0 5 5' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/yellowtail.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/league-gothic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-:root{
-  --ink:#132a28; --paper:#eef2ef; --sheet:#fff; --line:#d3ddd8; --muted:#4e625e;
-  --teal:#0b6e69; --teal-soft:#e1f0ec; --teal-light:#8fd6cc; --red:#b3261e;
-  --font:"Archivo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-  --shadow:0 1px 2px rgba(19,42,40,.08),0 8px 24px -12px rgba(19,42,40,.28);
+/* Latin letters, digits and punctuation, accents included; any other character falls back to the next font. Licences: fonts/ */
+@font-face { font-family: "Yellowtail"; font-weight: 400; font-display: block; src: url(fonts/yellowtail.woff2) format("woff2"); }
+@font-face { font-family: "League Gothic"; font-weight: 400; font-display: block; src: url(fonts/league-gothic.woff2) format("woff2"); }
+@font-face { font-family: "Jost"; font-weight: 400 700; font-display: swap; src: url(fonts/jost.woff2) format("woff2"); }
+:root {
+  --sky: #8cdcdb; --stucco: #f8b8a9; --red: #c2212e; --teal: #07636b; --sun: #ffcb2e; --ink: #14213d; --white: #fff;
+  --sign: "League Gothic", "Arial Narrow", sans-serif;
+  --body: "Jost", "Century Gothic", sans-serif;
+  --gutter: 16px;
 }
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-/* Room for the bar at the bottom (4.5rem) when the browser brings a field into view. WebKit keeps only the text line clear: 6rem. */
-html{scroll-padding-bottom:calc(6rem + env(safe-area-inset-bottom))}
-body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased}
-[hidden]{display:none!important}
-.wrap{max-width:72rem;margin:0 auto;padding:0 1.25rem}
-:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
-a{color:var(--teal);font-weight:600}
-h1,h2,.price,.tab .t{font-stretch:72%;font-weight:800;letter-spacing:-.01em;word-spacing:.08em;text-wrap:balance}
-button{-webkit-tap-highlight-color:transparent}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; }
+/* The page scrolls inside .page and the bar has its own row under it, so the bar can never cover anything. */
+body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; height: 100dvh; background: var(--teal); color: var(--ink); font: 400 17px/1.45 var(--body); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.page { overflow-y: auto; outline: 0; position: relative; scroll-padding: 8px 0; }
+.wrap { max-width: 1232px; margin: 0 auto; padding-left: var(--gutter); padding-right: var(--gutter); }
+h1, h2, h3, p, ul, ol, dl, dd { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h2 { font: 400 46px/1 var(--sign); letter-spacing: .01em; }
+h2, h3, .pitch b, dd strong { text-wrap: balance; }
+a { color: inherit; text-underline-offset: 3px; }
+.nw { white-space: nowrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--white); }
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 20px; border: 3px solid var(--ink); border-radius: 10px; background: var(--sun); color: var(--ink); font-weight: 700; font-size: 18px; line-height: 1.1; text-decoration: none; }
+@media (hover: hover) { .btn:hover:not(:disabled) { background: var(--white); } }
+/* A phone number inside a sentence: 44 px high to the finger, without moving the lines around it */
+.tel { display: inline-block; white-space: nowrap; padding: 11px 0; margin: -11px 0; }
 
-/* Hero: the offer, then the three steps of an order */
-.hero{display:grid;grid-template-columns:minmax(0,1fr);gap:1.5rem;padding-top:1.25rem;padding-bottom:1.5rem}
-h1{font-size:clamp(2.4rem,10vw,4.6rem);line-height:.92;margin:0 0 1rem;max-width:16ch}
-.lede{margin:0 0 1rem;max-width:36rem;font-size:1.2rem;line-height:1.35;font-weight:650;text-wrap:balance}
-.steps{list-style:none;counter-reset:step;margin:0;padding:0;display:grid;gap:.6rem;max-width:36rem}
-.steps li{text-wrap:pretty;counter-increment:step;position:relative;padding-left:2.1rem;color:var(--muted)}
-.steps li::before{content:counter(step);position:absolute;left:0;top:.05em;width:1.4rem;height:1.4rem;border-radius:.4rem;background:var(--teal);color:#fff;font-size:.85rem;font-weight:700;line-height:1.4rem;text-align:center}
-.steps b{color:var(--ink)}
-.facts{margin:.9rem 0 0;display:grid;gap:.35rem;max-width:36rem;color:var(--muted)}
-.facts:not(:has(li)){display:none}
-.who{margin:1rem 0 .6rem}
-.ring{display:inline-flex;align-items:center;min-height:2.9rem;padding:0 1.1rem;border:1.5px solid var(--teal);border-radius:.7rem;text-decoration:none;transition:background-color .2s}
-.ring:hover{background:var(--teal-soft)}
-.shelf{display:none}
-header{overflow-x:clip}
-@media (min-width:52rem){
-  .hero{grid-template-columns:1fr minmax(0,27rem);align-items:center;padding-top:3.5rem;padding-bottom:3.5rem}
-  .shelf{order:2;display:flex;flex-wrap:wrap;justify-content:center;padding-left:2rem}
-  .shelf img{flex:0 0 10rem;width:10rem;aspect-ratio:1;object-fit:contain;background:var(--sheet);border-radius:.6rem;padding:.3rem;margin:-1.25rem 0 0 -2rem;box-shadow:var(--shadow);rotate:-3deg}
-  .shelf img:nth-child(even){rotate:4deg;translate:0 .5rem}
-}
-/* Everything below the desktop layout (phones and small tablets): tighter gaps, so the products stay near the top */
-@media (max-width:51.99rem){
-  .hero{padding-top:1rem;padding-bottom:1.25rem}
-  h1,.lede{margin-bottom:.75rem}
-  .steps{gap:.55rem}
-  .who{margin:.75rem 0 .5rem}
-}
+/* Sky and sign */
+.sky { background: var(--sky); padding-top: 10px; }
+.sky .wrap { display: grid; justify-items: center; }
+.sign { display: block; width: min(100%, 372px); height: auto; }
+.pitch { width: 100%; padding: 6px 0 12px; background: var(--sky); position: relative; }
+.only { font: 400 24px/1.1 var(--sign); letter-spacing: .02em; text-align: center; margin-bottom: 10px; }
+.pitch b { display: block; font-weight: 700; font-size: clamp(26px, 8.2vw, 34px); line-height: 1.08; letter-spacing: -.01em; margin-bottom: 6px; }
+.say { font-size: 16px; line-height: 1.35; }
+.pitch .btn { display: none; }
+.roof { height: 26px; border-top: 7px solid var(--ink); background: var(--stucco) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='19'%3E%3Cpath d='M0 0h44L22 17z' fill='%23fff' stroke='%2314213d' stroke-width='2'/%3E%3C/svg%3E") repeat-x center top; }
+.neon { animation: strike 1.5s steps(1) 1 both .3s; }
+@keyframes strike { 0%, 18%, 30%, 44% { opacity: .18 } 12%, 24%, 52%, 100% { opacity: 1 } }
+/* Nothing in stock: NO is lit too, and the pitch does not say "in stock" */
+.no { fill: #4a5878; }
+.sold-out .no { fill: #ff9d8a; }
+.sold-out .have { display: none; }
 
-/* Price lists */
-.lists-h{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:.25rem 1rem;border-top:2px solid var(--ink);padding-top:1rem}
-h2{font-size:2rem;line-height:1;margin:0}
-.lists-h p{margin:0;text-wrap:balance;color:var(--muted);font-size:.9rem;max-width:34rem}
-.tabs{display:flex;gap:.5rem;position:sticky;top:0;z-index:5;margin:1rem -1.25rem 0;padding:.6rem 1.25rem;background:var(--paper)}
-.tab{flex:1;max-width:16rem;display:grid;justify-items:start;gap:.1rem;min-height:3.5rem;padding:.55rem .9rem;border:1.5px solid var(--line);border-radius:.8rem;background:transparent;color:var(--ink);font-family:var(--font);text-align:left;cursor:pointer;position:relative;transition:border-color .2s,background-color .2s}
-.tab:hover{border-color:var(--ink)}
-.tab .t{font-size:1.3rem;line-height:1}
-.tab .c{font-size:.8rem;color:var(--muted)}
-.tab[aria-selected=true]{background:var(--ink);border-color:var(--ink);color:#fff}
-.tab[aria-selected=true] .c{color:#c9d6d2}
-.tab .n{position:absolute;top:-.45rem;right:-.35rem;min-width:1.5rem;padding:.1rem .4rem;border-radius:.5rem;background:var(--teal);color:#fff;font-size:.8rem;font-weight:700;text-align:center;box-shadow:0 0 0 2px var(--paper)}
-
-.sheet{padding-top:.25rem}
-.asof{margin:.25rem 0 1rem;color:var(--muted);font-size:.8rem}
-.empty{padding:3rem 1rem;text-align:center;color:var(--muted);background:var(--sheet);border-radius:1rem}
+/* Wall: the lists */
+.wall { background: var(--stucco); padding-top: 12px; padding-bottom: 48px; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tab { position: relative; min-height: 56px; padding: 6px 14px; border: 3px solid var(--c); border-radius: 10px; background: var(--white); color: var(--c); text-align: left; line-height: 1.15; }
+.tab .t { display: block; font-weight: 700; font-size: 19px; }
+.tab .c { font-size: 15px; font-weight: 500; }
+.tab .n { position: absolute; right: 8px; bottom: 6px; min-width: 26px; padding: 3px 6px; border: 2px solid var(--ink); border-radius: 8px; background: var(--sun); color: var(--ink); font-size: 14px; font-weight: 700; line-height: 1.1; text-align: center; }
+.tab[aria-selected=true] { background: var(--c); color: var(--white); }
+.l80 { --c: var(--red); } .l85 { --c: var(--teal); }
+.effect { margin-top: 12px; font-size: 16px; line-height: 1.35; }
+.effect b { display: block; font-weight: 700; font-size: 19px; line-height: 1.2; text-wrap: balance; }
+.asof { margin: 4px 0 10px; font-size: 14px; line-height: 1.3; }
+.empty { padding: 14px 0; }
+#panel .empty { padding: 40px 16px; text-align: center; background: var(--white); border-radius: 6px; }
 /* After 6 seconds without a list the phone number takes the place of "Loading", with no script: an old phone may refuse the whole script. .failed: at once. */
-.empty span{display:block}
-.loading{animation:loading-ends 0s 6s forwards}
-.late{animation:late-waits 0s 6s backwards}
-@keyframes loading-ends{to{height:0;visibility:hidden}}
-@keyframes late-waits{from{height:0;visibility:hidden}}
-.failed .loading{display:none}
-.failed .late{animation:none}
-ul{list-style:none;margin:0;padding:0}
-@media (max-width:51.99rem){.lists-h{padding-top:.75rem}.tabs{margin-top:.25rem}.sheet{padding-top:0}.asof{margin:0 0 .6rem}}
-.grid{display:grid;gap:.75rem}
-.row{display:grid;grid-template-columns:6.25rem 1fr;grid-template-areas:"img info" "img step";gap:.75rem 1rem;align-items:start;padding:1rem;background:var(--sheet);border-radius:1rem;box-shadow:var(--shadow);outline:2px solid transparent;outline-offset:-2px;transition:outline-color .2s,background-color .2s}
-.row.picked{outline-color:var(--teal);background:var(--teal-soft)}
-.thumb{grid-area:img;width:100%;aspect-ratio:1;border-radius:.6rem;background:var(--sheet);object-fit:contain}
-div.thumb{background:var(--paper)}
-.info{grid-area:info;min-width:0}
-.name{font-weight:650;line-height:1.25;overflow-wrap:anywhere}
-.meta{color:var(--muted);font-size:.85rem;margin-top:.15rem}
-.stock{display:inline-block;margin-top:.5rem;padding:.05rem .45rem;border:1.5px solid var(--ink);border-radius:.35rem;font-size:.8rem;font-weight:650}
-.price{margin-top:.55rem;font-size:1.65rem;line-height:1;font-variant-numeric:tabular-nums}
-.price small{display:block;margin-top:.3rem;color:var(--muted);font:400 .85rem/1.3 var(--font);font-stretch:100%;letter-spacing:0}
-.mkt{margin-top:.6rem;max-width:16rem;font-size:.85rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.mkt div{display:flex;justify-content:space-between;gap:.5rem;padding:.1rem 0;white-space:nowrap}
-@media (max-width:39.99rem){.row{grid-template-columns:5.5rem 1fr}.mkt{font-size:.8rem}}
-@media (max-width:23.99rem){.row{grid-template-columns:4.5rem 1fr;column-gap:.75rem}.mkt{font-size:.76rem}}
-.mkt div:last-child{margin-top:.15rem;padding-top:.25rem;border-top:1px solid var(--line);color:var(--ink);font-weight:650}
-.step{grid-area:step;display:grid;grid-template-columns:2.9rem minmax(2.5rem,1fr) 2.9rem;align-self:end;max-width:12rem}
-.step button{height:2.9rem;border:1.5px solid var(--ink);background:var(--sheet);color:var(--ink);font:700 1.35rem/1 var(--font);cursor:pointer;transition:background-color .15s,transform .1s}
-.step button:hover:not(:disabled){background:var(--ink);color:#fff}
-.step button:active:not(:disabled){transform:translateY(1px)}
-.step button:first-child{border-radius:.7rem 0 0 .7rem}
-.step button:last-child{border-radius:0 .7rem .7rem 0}
-.step button:disabled{opacity:.3;cursor:default}
-.step input{width:100%;height:2.9rem;border:1.5px solid var(--ink);border-width:1.5px 0;border-radius:0;text-align:center;font:700 1.05rem var(--font);color:var(--ink);background:var(--sheet);font-variant-numeric:tabular-nums;-moz-appearance:textfield}
-.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none}
-@media (min-width:40rem){
-  .grid{grid-template-columns:repeat(auto-fill,minmax(14.5rem,1fr));gap:1rem}
-  .row{grid-template-columns:1fr;grid-template-areas:"img" "info" "step";grid-template-rows:auto 1fr auto;padding:.75rem .75rem 1rem}
-  .thumb{aspect-ratio:5/4;padding:.5rem}
-  .info,.step{padding:0 .25rem}
-  .step{max-width:none}
-}
+.empty span { display: block; }
+.loading { animation: loading-ends 0s 6s forwards; }
+.late { animation: late-waits 0s 6s backwards; }
+@keyframes loading-ends { to { height: 0; visibility: hidden } }
+@keyframes late-waits { from { height: 0; visibility: hidden } }
+.failed .loading { display: none; }
+.failed .late { animation: none; }
+
+.grid { display: grid; gap: 12px; }
+.row { background: var(--white); border-radius: 6px; padding: 12px; display: grid; grid-template-columns: 138px minmax(0, 1fr); column-gap: 14px; align-content: start; }
+.row.picked { box-shadow: 0 0 0 4px var(--ink); }
+.thumb { width: 100%; height: 138px; object-fit: contain; grid-row: span 3; }
+div.thumb { background: #eef0f4; border-radius: 4px; }
+.name { font: 600 17px/1.2 var(--body); align-self: end; overflow-wrap: anywhere; }
+/* Motel key fob: the one loud thing on a card */
+.price { justify-self: start; min-width: 186px; max-width: calc(100% + 12px); height: 58px; margin: 6px 0 4px -6px; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 0 16px 0 30px; color: var(--white); font-weight: 700; font-size: 27px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; background: center / 100% 100% no-repeat; }
+.price small { font-size: 14px; font-weight: 500; align-self: end; padding-bottom: 18px; }
+.price.none { font-size: 16px; white-space: normal; }
+@media (max-width: 699px) { .long .price { font-size: 22px; } .long .mkt { font-size: 12px; } } /* $1,000.00 and more */
+.l80 .price { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 58' preserveAspectRatio='none'%3E%3Cpath d='M9 29 36 8h114l27 21-27 21H36z' fill='%23c2212e' stroke='%23c2212e' stroke-width='14' stroke-linejoin='round'/%3E%3Ccircle cx='17' cy='29' r='6' fill='%23fff' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E"); }
+.l85 .price { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 186 58' preserveAspectRatio='none'%3E%3Cpath d='M9 29 36 8h114l27 21-27 21H36z' fill='%2307636b' stroke='%2307636b' stroke-width='14' stroke-linejoin='round'/%3E%3Ccircle cx='17' cy='29' r='6' fill='%23fff' stroke='%2314213d' stroke-width='2.5'/%3E%3C/svg%3E"); }
+.avail { font-weight: 600; font-size: 16px; line-height: 1.25; align-self: start; }
+.avail.last .stock { background: var(--sun); padding: 1px 6px; margin-left: -2px; border-radius: 3px; }
+.stock { font-weight: 700; }
+.foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+.mkt { flex: 1; max-width: 190px; font-size: 13px; line-height: 1.35; color: #45506a; }
+.mkt div { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.mkt dd { font-variant-numeric: tabular-nums; }
+.step { display: grid; grid-template-columns: 44px 44px 44px; border: 2px solid var(--ink); border-radius: 8px; background: var(--white); flex: none; }
+.step button { height: 44px; border: 0; background: none; font-size: 25px; font-weight: 600; line-height: 1; padding: 0; border-radius: 6px; }
+@media (hover: hover) { .step button:hover:not(:disabled) { background: var(--sun); } }
+.step button:disabled { color: #8a91a1; cursor: default; }
+.step input { width: 100%; height: 44px; border: 0; border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); border-radius: 0; text-align: center; font-weight: 700; font-size: 18px; padding: 0; background: none; -moz-appearance: textfield; appearance: textfield; }
+.step input::-webkit-outer-spin-button, .step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.cap { grid-column: 1 / -1; font-size: 15px; font-weight: 600; color: var(--red); text-align: right; }
+.other { margin-top: 16px; width: 100%; min-height: 52px; border: 3px solid var(--ink); border-radius: 10px; background: none; font-weight: 600; }
+@media (hover: hover) { .other:hover { background: var(--white); } }
+
+/* House rules: the enamel board by the pool */
+.board { margin-top: 44px; background: var(--white); border: 5px solid var(--ink); border-radius: 14px; padding: 20px 18px 22px; }
+.board h2 { color: var(--red); font-size: 54px; }
+.board ol { counter-reset: r; display: grid; gap: 16px; margin-top: 14px; }
+.board li { counter-increment: r; display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto 1fr; }
+.board li::before { content: counter(r); font: 400 40px/.9 var(--sign); color: var(--red); grid-row: span 2; }
+.board h3 { font: 700 19px/1.25 var(--body); }
+.board p { font-size: 16px; }
 
 /* Order */
-#order{margin-top:3rem;padding-top:1rem;border-top:2px solid var(--ink);display:grid;gap:1.5rem;scroll-margin-top:1rem;align-content:start;min-height:calc(100vh - 8rem)}
-.cart li{display:flex;justify-content:space-between;gap:1rem;padding:.6rem 0;border-bottom:1px solid var(--line)}
-.cart .q{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
-.cart .q{text-align:right}
-.cart .total{display:block;border:0;font-weight:700}
-.cart small{display:block;font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}
-.cart-empty{color:var(--muted);margin:.75rem 0 0}
-.changed{margin:.75rem 0 0;padding:.6rem .9rem;background:var(--sheet);border-radius:.6rem;font-weight:600}
-.changed span{display:block;overflow-wrap:anywhere}
-.cart{margin-top:.75rem}
-.hint{margin:.75rem 0 0;color:var(--muted);font-size:.9rem}
-.cart:empty + .hint{display:none}
-form{display:grid;gap:1rem;background:var(--sheet);padding:1.25rem;border-radius:1rem;box-shadow:var(--shadow)}
-label{display:block;font-weight:650}
-label input,label textarea{display:block;margin-top:.35rem}
-label span{font-weight:400;color:var(--muted)}
-input[type=text],input[type=tel],input[type=email],textarea{font:inherit;color:inherit;padding:.75rem .8rem;border:1.5px solid var(--line);border-radius:.6rem;background:var(--sheet);width:100%;transition:border-color .2s}
-input[type=text]:hover,input[type=tel]:hover,input[type=email]:hover,textarea:hover{border-color:var(--muted)}
-input[type=text]:focus,input[type=tel]:focus,input[type=email]:focus,textarea:focus{border-color:var(--teal)}
-.call{margin:0;padding:.85rem 1rem;background:var(--teal-soft);border-radius:.6rem;color:var(--ink)}
-.go{min-height:3.4rem;border:0;border-radius:.8rem;background:var(--teal);color:#fff;font:800 1.25rem var(--font);font-stretch:85%;cursor:pointer;transition:background-color .2s,transform .1s}
-.go:hover:not(:disabled){background:var(--ink)}
-.go:active:not(:disabled){transform:translateY(1px)}
-.go:disabled{background:var(--line);color:var(--muted);cursor:default}
-.err{margin:0;padding:.75rem 1rem;border-left:4px solid var(--red);background:#fbeceb;color:var(--red);font-weight:600;border-radius:0 .5rem .5rem 0}
-label{scroll-margin-top:.75rem}
-label + .err{margin-top:-.5rem}
-.nw{white-space:nowrap}
-.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-@media (min-width:52rem){
-  #order{grid-template-columns:1fr minmax(0,28rem);align-items:start;gap:3rem}
+.order { background: var(--white); padding-top: 40px; padding-bottom: 44px; }
+.order .wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.changed { margin-top: 12px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 8px; background: #fff3c9; font-weight: 600; }
+.changed span { display: block; overflow-wrap: anywhere; }
+.cart li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 14px 0; border-bottom: 2px solid #d5d9e2; align-items: center; }
+.cart .n { grid-column: 1 / -1; font-weight: 600; line-height: 1.25; margin-bottom: 6px; overflow-wrap: anywhere; }
+.cart .n span { display: block; color: var(--c); font-size: 15px; }
+.cart .sum { font-weight: 700; font-size: 19px; text-align: right; font-variant-numeric: tabular-nums; }
+.cart .step { justify-self: start; }
+.cart .cap { text-align: left; }
+.total { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-weight: 700; font-size: 17px; line-height: 1.2; padding-top: 16px; }
+.total b { font-size: 28px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.terms { margin-top: 8px; }
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
+label { display: block; font-weight: 600; scroll-margin-top: 12px; }
+label span { font-weight: 400; }
+label input, label textarea { display: block; width: 100%; margin-top: 4px; min-height: 48px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 8px; background: var(--white); font-weight: 400; }
+[aria-invalid] { border-color: var(--red); box-shadow: 0 0 0 2px var(--red); }
+.err { color: var(--red); font-weight: 600; overflow-wrap: anywhere; }
+label + .err { margin-top: -8px; }
+form .btn { min-height: 58px; font-size: 21px; }
+.btn:disabled { background: #d5d9e2; cursor: default; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Pool: complaints and footer */
+.pool { background: var(--teal); color: var(--white); padding-bottom: 36px; }
+.tile { height: 24px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath fill='%23fff' d='M0 0h24v24H0z'/%3E%3Cpath fill='%238cdcdb' d='M1 1h10v10H1zM13 13h10v10H13z'/%3E%3Cpath fill='%2307636b' d='M13 1h10v10H13zM1 13h10v10H1z'/%3E%3C/svg%3E") center; margin-bottom: 36px; }
+.pool dl { display: grid; gap: 24px; margin-top: 20px; }
+.pool dt { font-size: 16px; color: #c9f0ef; }
+.pool dd strong { display: block; font-weight: 700; font-size: 22px; line-height: 1.2; margin-bottom: 4px; }
+.pool footer { margin-top: 36px; padding-top: 16px; border-top: 2px solid var(--sky); font-size: 15px; }
+.pool :focus-visible { outline-color: var(--sun); box-shadow: none; }
+
+.bar { background: var(--ink); color: var(--white); padding: 10px 0; padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+.bar .wrap { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bar p { line-height: 1.1; font-size: 16px; }
+.bar b { display: block; font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bar .btn { white-space: nowrap; }
+.bar :focus-visible { outline-color: var(--white); box-shadow: none; }
+/* A short window, such as a phone held sideways or with its keyboard open: a thinner bar */
+@media (max-height: 480px) { .bar { padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); } .bar b { font-size: 19px; } }
+
+.thanks { background: var(--stucco); min-height: 100%; padding: 40px 0; }
+.slip { max-width: 640px; margin: 0 auto; padding: 24px 22px; background: var(--white); border-radius: 6px; overflow-wrap: anywhere; }
+.thanks h2 { font-size: 64px; color: var(--red); outline: 0; box-shadow: none; }
+.thanks p { margin-top: 10px; }
+.thanks .cart .n { grid-column: auto; margin-bottom: 0; }
+
+@media (max-width: 359px) { .row { grid-template-columns: 100px minmax(0, 1fr); } .price { min-width: 160px; height: 50px; font-size: 23px; padding: 0 12px 0 28px; } .long .price { font-size: 18px; } .price small { padding-bottom: 15px; } .foot { flex-wrap: wrap; } .mkt { max-width: none; flex-basis: 190px; } .bar b { font-size: 21px; } .bar .btn { padding: 8px 12px; } }
+@media (min-width: 700px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board ol { grid-template-columns: 1fr 1fr; gap: 20px 40px; }
+  .pool dl { grid-template-columns: 1fr 1fr; gap: 32px 48px; }
 }
-
-.bar{position:sticky;bottom:0;z-index:6;display:flex;align-items:center;justify-content:space-between;gap:1rem;margin:1rem -1.25rem 0;padding:.75rem 1.25rem calc(.75rem + env(safe-area-inset-bottom));background:var(--ink);color:#fff;font-weight:600}
-@media (min-width:52rem){.bar{margin-inline:0;border-radius:1rem 1rem 0 0}}
-.bar a{background:var(--teal-light);color:var(--ink);font-weight:800;text-decoration:none;padding:.75rem 1.1rem;border-radius:.7rem;white-space:nowrap;transition:background-color .2s}
-.bar a:hover{background:#fff}
-
-#thanks{margin-top:clamp(1.5rem,4vw,3rem);background:var(--sheet);border-radius:1rem;padding:1.75rem 1.25rem;box-shadow:var(--shadow);max-width:40rem}
-#thanks h2{font-size:3rem;margin-bottom:.5rem}
-#thanks .call{margin:1rem 0}
-
-footer{margin-top:3.5rem;padding:1.5rem 0;border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
-footer p{margin:0}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+@media (min-width: 960px) {
+  :root { --gutter: 24px; }
+  h2 { font-size: 60px; }
+  .sky { padding-top: 16px; }
+  .sky .wrap { grid-template-columns: 464px 1fr; gap: 72px; align-items: center; }
+  .sign { width: 464px; }
+  .pitch { padding: 0 0 20px; max-width: 560px; }
+  .only { font-size: 32px; text-align: left; margin-bottom: 18px; }
+  .pitch b { font-size: 40px; margin-bottom: 14px; }
+  .say { font-size: 20px; line-height: 1.45; }
+  .pitch .btn { display: inline-flex; margin-top: 20px; }
+  .wall { padding-top: 18px; }
+  .lists { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 28px; margin-bottom: 16px; }
+  .tabs { grid-template-columns: 210px 210px; grid-row: span 2; }
+  .effect { margin: 0; }
+  .effect b { font-size: 20px; }
+  .asof { margin: 2px 0 0; }
+  .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .row { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(42px, auto) auto 1fr; padding: 16px; }
+  .thumb { height: 210px; grid-row: auto; }
+  .price { order: 1; min-width: 204px; height: 64px; font-size: 30px; margin: 8px 0 6px -8px; padding-left: 32px; }
+  .name { order: 2; align-self: start; }
+  .avail { order: 3; margin-top: 4px; }
+  .foot { order: 4; flex-direction: column; align-items: stretch; align-self: end; gap: 12px; }
+  .cap { order: 5; text-align: left; }
+  .mkt { max-width: none; font-size: 14px; }
+  .step { grid-template-columns: 48px 1fr 48px; }
+  .cart .step { grid-template-columns: 44px 48px 44px; }
+  .other { width: auto; padding: 0 28px; }
+  .board { padding: 28px 36px 32px; }
+  .order .wrap { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 72px; }
+  .cart li { grid-template-columns: minmax(0, 1fr) auto 110px; }
+  .cart .n { grid-column: auto; margin-bottom: 0; }
+  .thanks .cart li { grid-template-columns: minmax(0, 1fr) auto; }
+}
+@media (prefers-reduced-motion: reduce) { .neon { animation: none; } }
 </style>
 </head>
 <body>
-<header>
-  <div class="wrap hero">
-    <div class="shelf" id="shelf" aria-hidden="true"></div>
+<div class="page" id="page" tabindex="-1">
+<div id="shop">
+<header class="sky">
+  <div class="wrap">
     <div>
-      <h1>Sealed Pokemon, delivered to your Tampa Bay store</h1>
-      <p class="lede">Pick what you want. Check it in your store. Keep only what you like.</p>
-      <ol class="steps">
-        <li><b>Pick.</b> Choose single items, with no lot to take whole. Nothing is charged online.</li>
-        <li><b>Confirm.</b> Rahim calls you to confirm, then delivers, usually the next day. Order early and it may come the same day.</li>
-        <li><b>Inspect.</b> Check every seal before you pay. Don't want an item? Hand it back, no problem. Pay cash or Zelle for what you keep.</li>
-      </ol>
-      <!-- Facts about the service: one <li> each. The list stays hidden while it is empty. -->
-      <ul class="facts"></ul>
-      <p class="who">I'm Rahim Kapadia. I bring every order to your store in person.</p>
-      <a class="ring nw" href="tel:+16504846374">Call Rahim: (650) 484-6374</a>
+      <h1 class="sr">Last Resort</h1>
+      <p class="sr">You wanted 50%. We know.</p>
+      <svg class="sign" viewBox="2 4 574 404" aria-hidden="true">
+        <path d="M120 50v358M392 50v358" stroke="#14213d" stroke-width="16"/>
+        <path d="M40 40H440Q518 40 518 118V300" fill="none" stroke="#14213d" stroke-width="64" stroke-linecap="round"/>
+        <path d="M470 296h96l-48 66z" fill="#14213d" stroke="#14213d" stroke-width="12" stroke-linejoin="round" transform="translate(0 2)"/>
+        <path d="M40 40H440Q518 40 518 118V300" fill="none" stroke="#ffcb2e" stroke-width="52" stroke-linecap="round"/>
+        <path d="M476 300h84l-42 56z" fill="#ffcb2e" stroke="#ffcb2e" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M330 40H440Q518 40 518 118V330" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round" stroke-dasharray="0 25.5"/>
+        <text x="36" y="56" font-family="League Gothic, Arial Narrow, sans-serif" font-size="48" letter-spacing="3" fill="#14213d">SEALED POKEMON</text>
+        <rect x="11" y="84" width="472" height="146" rx="22" fill="#c2212e" stroke="#14213d" stroke-width="6"/>
+        <g font-family="Yellowtail, cursive" font-size="108" text-anchor="middle" transform="rotate(-4 246 160)"><text x="250" y="197" fill="#14213d">Last Resort</text><text x="245" y="192" fill="#fff">Last Resort</text></g>
+        <rect x="36" y="238" width="424" height="112" rx="5" fill="#fff" stroke="#14213d" stroke-width="6"/>
+        <path d="M39 294H457" stroke="#b9c0cf" stroke-width="3"/>
+        <g font-family="League Gothic, Arial Narrow, sans-serif" font-size="54" letter-spacing="4" text-anchor="middle"><text x="249" y="286" fill="#14213d" rotate="0 1 -1 0 0 2 0 -1 0 1 0 0 -2 1 0">YOU WANTED 50%.</text><text x="249" y="342" fill="#c2212e" rotate="1 0 0 -1 0 2 0 -1">WE KNOW.</text></g>
+        <rect x="112" y="356" width="288" height="46" rx="8" fill="#14213d"/>
+        <g font-family="League Gothic, Arial Narrow, sans-serif" font-size="37" letter-spacing="4"><text class="no" x="162" y="392">NO</text><text class="neon" x="222" y="392" fill="#ff9d8a" stroke="#ff9d8a" stroke-width=".8">VACANCY</text></g>
+      </svg>
+    </div>
+    <div class="pitch">
+      <p class="only">Only works after you've tried everyone else.</p>
+      <p class="say"><b>Sealed Pokemon for Tampa Bay card stores.</b> Our price is 80% or 85% of market. <span class="have">It is also in stock. </span>Pick single items and they come to your counter, usually the next day.</p>
+      <a class="btn" href="tel:+16504846374">Call Rahim: (650) 484-6374</a>
     </div>
   </div>
+  <div class="roof"></div>
 </header>
 
-<main class="wrap">
-  <div id="shop">
-    <div class="lists-h">
-      <h2>In stock now</h2>
-      <p>Every price is 80% or 85% of the average of Collectr and TCGplayer. The math is on each item.</p>
-    </div>
-    <div>
-      <div class="tabs" role="tablist" aria-label="Price lists" id="tabs"></div>
-      <div class="sheet" role="tabpanel" id="panel">
-        <p class="empty" id="status"><span class="loading">Loading the product list…</span><span class="late">The list is not loading. Reload the page, or call Rahim at <a class="nw" href="tel:+16504846374">(650) 484-6374</a> to ask what is in stock.</span></p>
+<main>
+  <section class="wall" aria-label="Products in stock">
+    <div class="wrap">
+      <div class="lists" id="lists">
+        <div class="tabs" role="tablist" aria-label="Price lists" id="tabs" hidden></div>
+        <p class="effect" id="effect" hidden></p>
+        <p class="asof" id="asof" hidden></p>
       </div>
-      <div class="bar" id="bar" hidden><span id="bar-text"></span><a href="#order">Review order</a></div>
-    </div>
+      <div role="tabpanel" id="panel">
+        <p class="empty" id="status"><span class="loading">Loading the product list…</span><span class="late">The list is not loading. Reload the page, or call Rahim at <a class="tel" href="tel:+16504846374">(650) 484-6374</a> to ask what is in stock.</span></p>
+      </div>
 
-    <section id="order" aria-labelledby="order-h">
+      <div class="board">
+        <h2>House rules</h2>
+        <ol>
+          <li><h3>Single items, no lots.</h3><p>Pick what you want. Nothing is charged online.</p></li>
+          <li><h3>Rahim calls, then shows up.</h3><p>He confirms from <a class="tel" href="tel:+16504846374">(650) 484-6374</a> and delivers in person in St. Pete and around Tampa Bay. Usually the next day. Order early and it may be the same day.</p></li>
+          <li><h3>Inspect every seal before you pay.</h3><p>Hand back anything you don't want, no problem. Pay cash or Zelle for what you keep.</p></li>
+          <li><h3>Be as picky as you like at the counter. After that it's yours.</h3><p>Once you pay, all sales are final.</p></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="order" id="order" aria-labelledby="order-h">
+    <div class="wrap">
       <div>
-        <h2 id="order-h">Your order</h2>
+        <h2 id="order-h" tabindex="-1">Your order</h2>
         <p class="changed" id="changed" hidden></p>
-        <p class="cart-empty" id="cart-empty">Nothing picked yet. Use the + buttons on the products above.</p>
+        <p class="empty" id="cart-empty">Nothing picked yet. Tap + on any product above.</p>
         <ul class="cart" id="cart"></ul>
-        <p class="hint">To change a quantity, use the − and + on the product above.</p>
+        <div id="totals" hidden>
+          <div id="total"></div>
+          <p class="terms">Nothing to pay now. Cash or Zelle, in person, after you check it.</p>
+        </div>
       </div>
       <form id="form" novalidate>
         <label>Your name <input type="text" name="name" autocomplete="name" required maxlength="80"></label>
@@ -213,27 +293,47 @@ footer p{margin:0}
         <label>Phone number <input type="tel" name="phone" autocomplete="tel" inputmode="tel" required maxlength="25"></label>
         <label>Email <span>(optional, for a confirmation of your order)</span> <input type="email" name="email" autocomplete="email" inputmode="email" maxlength="120"></label>
         <div class="hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
-        <label>Note <span>(optional, such as a good time to call)</span> <textarea name="note" rows="3" maxlength="500"></textarea></label>
-        <p class="call">Sending this does not charge you or commit you to keep anything. Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. Take your time and look closely before you pay. Hand back anything you don't want, and pay only for what you keep. <b>Once you pay, all sales are final.</b></p>
+        <label>Note <span>(optional, such as a good time to call)</span> <textarea name="note" rows="2" maxlength="500"></textarea></label>
+        <p>Sending this does not charge you or commit you to keep anything. Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. Once you pay, all sales are final.</p>
         <p class="err" id="field-err" hidden></p>
         <p class="err" id="err" role="alert" hidden></p>
-        <button class="go" id="go" type="submit">Send order</button>
+        <button class="btn" id="go" type="submit">Send order</button>
       </form>
-    </section>
-  </div>
-
-  <section id="thanks" hidden aria-labelledby="thanks-h">
-    <h2 id="thanks-h" tabindex="-1">Order sent</h2>
-    <p id="thanks-name"></p>
-    <p id="thanks-mail" hidden></p>
-    <p class="call">Rahim calls from <span class="nw">(650) 484-6374</span> to confirm. Take your time and look closely before you pay. Hand back anything you don't want, and pay only for what you keep. <b>Once you pay, all sales are final.</b></p>
-    <ul class="cart" id="thanks-cart"></ul>
+    </div>
   </section>
 </main>
 
-<footer>
-  <div class="wrap"><p>Sealed Pokemon product from Rahim, delivered in St. Pete and around Tampa Bay. Call <a class="nw" href="tel:+16504846374">(650) 484-6374</a>. Not affiliated with Nintendo, The Pokemon Company or TCGplayer.</p></div>
-</footer>
+<div class="pool">
+  <div class="tile"></div>
+  <div class="wrap">
+    <section aria-labelledby="pool-h">
+      <h2 id="pool-h">Complaints, answered in advance</h2>
+      <dl>
+        <div><dt>I can't pay online.</dt><dd><strong>Our payment system is a guy named Rahim.</strong> He takes cash or Zelle, in person, after you have checked everything.</dd></div>
+        <div><dt>I want 30 days to pay.</dt><dd><strong>Terms: net zero days.</strong> Payment is due on the spot, and only for what you keep.</dd></div>
+        <div><dt>You got that price off the internet.</dt><dd><strong>Yes, we looked it up. Twice.</strong> Collectr and TCGplayer, averaged. Both numbers are on every item.</dd></div>
+        <div><dt>Let me talk to someone else.</dt><dd><strong>Sales rep, driver and complaints department: same guy.</strong> So you only have to explain it once. <a class="tel" href="tel:+16504846374">(650) 484-6374</a></dd></div>
+      </dl>
+    </section>
+    <footer>Last Resort. Sealed Pokemon product from Rahim Kapadia, delivered in St. Pete and around Tampa Bay. Not affiliated with Nintendo, The Pokemon Company, Collectr or TCGplayer.</footer>
+  </div>
+</div>
+</div>
+
+<main class="thanks" id="thanks" hidden>
+  <div class="wrap"><section class="slip" aria-labelledby="thanks-h">
+    <h2 id="thanks-h" tabindex="-1">Order sent</h2>
+    <p id="thanks-name"></p>
+    <p id="thanks-mail" hidden></p>
+    <p>The sales department calls you from <span class="nw">(650) 484-6374</span> to confirm. That is Rahim. He is also the delivery department.</p>
+    <ul class="cart" id="thanks-cart"></ul>
+    <div id="thanks-total"></div>
+    <p>Take your time and check every seal. Hand back anything you don't want, and pay only for what you keep, in person, cash or Zelle. Once you pay, all sales are final.</p>
+  </section></div>
+</main>
+</div>
+
+<div class="bar" id="bar" hidden><div class="wrap"><p role="status" id="bar-text"></p><a class="btn" href="#order">Review order</a></div></div>
 
 <script>
 // iPhone Safari 13.4 to 13.7 runs this script but has no replaceChildren. Anything older gets the phone number in #status.
@@ -279,7 +379,7 @@ const priceOf = (average, rate) => (num(average) == null ? null : cent(average *
 const money = (n) => (n == null ? '—' : '$' + cent(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const each = (price) => (price == null ? '—' : money(price) + ' each');
 
-let portfolios = [];      // [{name, items:[{name, qty, market, image, set, picked}]}]
+let portfolios = [];      // [{name, label, rate, items:[{name, qty, market, tcg, image, average, price, picked, card, line}]}]; card repaints the card, line is the line in the order
 let active = 0;
 let asOf = '';
 let tcgAsOf = '';
@@ -310,21 +410,19 @@ const loadPicks = () => {
   $('changed').hidden = !changed.length;
 };
 
+const hue = (label) => 'l' + parseInt(label); // the color of a list: the class l80 or l85
+
 // Built once per loaded list. A rebuild while a tab is being pressed would swallow that press.
 // One tab still shows: it names the rate and counts the picks. None: no row.
 function buildTabs() {
   $('tabs').hidden = !portfolios.length;
   $('tabs').replaceChildren(...portfolios.map((p, i) => {
-    const b = el('button', { className: 'tab', type: 'button', role: 'tab' },
+    const b = el('button', { className: 'tab ' + hue(p.label), type: 'button', role: 'tab', id: 'tab' + i },
       el('span', { className: 't', textContent: p.label + ' of market' }),
       el('span', { className: 'c', textContent: p.items.length + (p.items.length === 1 ? ' product' : ' products') }),
       el('span', { className: 'n' }));
     b.setAttribute('aria-controls', 'panel');
-    b.onclick = () => {
-      active = i; renderTabs(); renderPanel();
-      // The top of the new list is above the screen or under the tabs: go there. The box around the tabs starts where the tabs do.
-      if ($('panel').lastElementChild.getBoundingClientRect().top < $('tabs').getBoundingClientRect().bottom - 1) $('tabs').parentNode.scrollIntoView({ behavior: 'instant' });
-    };
+    b.onclick = () => openList(i);
     // WAI-ARIA tabs: Left/Right open the previous/next tab, wrapping at the ends; Home/End the first/last. The focus goes with it.
     b.onkeydown = (e) => {
       const n = portfolios.length, to = { ArrowLeft: (i + n - 1) % n, ArrowRight: (i + 1) % n, Home: 0, End: n - 1 }[e.key];
@@ -335,6 +433,7 @@ function buildTabs() {
     return b;
   }));
 }
+function openList(i) { active = i; renderTabs(); renderPanel(); }
 // The open tab, the only one in the Tab order, and the number picked on each.
 function renderTabs() {
   portfolios.forEach((p, i) => {
@@ -351,86 +450,135 @@ const localTime = (s) => {
   return isNaN(d) || !d.toISOString().startsWith(s.slice(0, 10)) ? s : d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 };
 
+// Minus, the quantity and plus, on a card or on a line in the order. A change in one repaints the other.
+function stepper(it, where, onpaint) {
+  const button = (text, label) => {
+    const b = el('button', { type: 'button', textContent: text });
+    b.setAttribute('aria-label', label + it.name + where);
+    return b;
+  };
+  const minus = button('−', 'One less '), plus = button('+', 'One more ');
+  const input = el('input', { type: 'number', min: 0, max: it.qty, inputMode: 'numeric' });
+  input.setAttribute('aria-label', 'Quantity of ' + it.name + where);
+  const cap = el('p', { className: 'cap' }); // "Only 15 in stock.", once more than that is typed
+  cap.setAttribute('role', 'status');
+  const paint = (typing) => {
+    if (!typing) input.value = it.picked;
+    minus.disabled = it.picked === 0;
+    plus.disabled = it.picked === it.qty;
+    onpaint();
+  };
+  const set = (v, typing) => {
+    setQty(it, v);
+    savePicks();
+    renderCart(); // before the buttons: a line that goes hands on its focus, and a disabled button would have lost it
+    for (const p of [it.card, it.line && it.line.paint]) if (p) p(typing && p === paint);
+    renderTabs();
+  };
+  minus.onclick = () => { cap.textContent = ''; set(it.picked - 1); };
+  plus.onclick = () => { cap.textContent = ''; set(it.picked + 1); };
+  // Counted at every key: a cart that grows only when the buyer leaves the field moves Send order away from under the tap.
+  // A whole number that is not the count (above stock, a fraction, below 0) is replaced by the count; an empty or half-typed one stays.
+  input.oninput = () => {
+    cap.textContent = Number(input.value) > it.qty ? 'Only ' + it.qty + ' in stock.' : '';
+    set(input.value, input.value === '' || Number(input.value) === it.picked);
+  };
+  input.onchange = () => set(input.value);
+  return { box: el('div', { className: 'step' }, minus, input, plus), input, cap, paint };
+}
+
+function card(p, it, first) {
+  const img = it.image
+    ? el('img', { className: 'thumb', src: it.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
+    : el('div', { className: 'thumb' });
+  if (it.image) img.onerror = () => img.replaceWith(el('div', { className: 'thumb' }));
+  const row = el('li', { className: 'row ' + hue(p.label) + (it.price >= 1000 ? ' long' : '') }, img, el('h3', { className: 'name', textContent: it.name }));
+  const { box, cap, paint } = stepper(it, '', () => row.classList.toggle('picked', it.picked > 0));
+  const line = (label, value) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: money(value) }));
+  const foot = el('div', { className: 'foot' });
+  if (SHOW_PRICE) {
+    row.append(it.price == null ? el('p', { className: 'price none', textContent: 'No market price yet' }) : el('p', { className: 'price' }, money(it.price), el('small', { textContent: ' each' })));
+    foot.append(el('dl', { className: 'mkt' }, line('Collectr Market Price', num(it.market)), line('TCGplayer Market Price', num(it.tcg)), line('Average Market Price', it.average)));
+  }
+  foot.append(box);
+  row.append(el('p', { className: 'avail' + (it.qty === 1 ? ' last' : '') }, el('b', { className: 'stock', textContent: it.qty + ' in stock' }), first && it.qty === 1 ? ' Not one case. One.' : ''), foot, cap);
+  it.card = paint;
+  paint();
+  return row;
+}
+
+// Each sentence stays on one line; a line break goes between them.
+const unbroken = (...sentences) => sentences.flatMap((t) => [el('span', { className: 'nw', textContent: t }), ' ']);
+
 function renderPanel() {
   const p = portfolios[active];
+  document.body.classList.toggle('sold-out', !p);
+  $('effect').hidden = !p || !SHOW_PRICE;
+  $('asof').hidden = !p;
   if (!p) {
     $('panel').replaceChildren(el('p', { className: 'empty' }, 'Nothing is in stock right now. Call Rahim at ',
-      el('a', { className: 'nw', href: 'tel:+16504846374', textContent: '(650) 484-6374' }), ' to ask what is coming in.'));
+      el('a', { className: 'tel', href: 'tel:+16504846374', textContent: '(650) 484-6374' }), ' to ask what is coming in.'));
     return;
   }
-  const list = el('ul', { className: 'grid' });
-  p.items.forEach((it) => {
-    const img = it.image
-      ? el('img', { className: 'thumb', src: it.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
-      : el('div', { className: 'thumb' });
-    if (it.image) img.onerror = () => img.replaceWith(el('div', { className: 'thumb' }));
-    const info = el('div', { className: 'info' }, el('div', { className: 'name', textContent: it.name }));
-    if (it.set) info.append(el('div', { className: 'meta', textContent: it.set }));
-    const line = (label, value) => el('div', {}, el('span', { textContent: label }), el('span', { textContent: money(value) }));
-    if (SHOW_PRICE) info.append(
-      el('div', { className: 'mkt' }, line('Collectr Market Price', num(it.market)), line('TCGplayer Market Price', num(it.tcg)), line('Average Market Price', it.average)),
-      el('div', { className: 'price' }, each(it.price),
-        el('small', { textContent: it.average == null ? 'No market price yet' : p.label + ' of average' })));
-    info.append(el('div', { className: 'stock', textContent: it.qty + ' in stock' }));
-
-    const input = el('input', { type: 'number', min: 0, max: it.qty, value: it.picked, inputMode: 'numeric' });
-    input.setAttribute('aria-label', 'Quantity of ' + it.name);
-    const minus = el('button', { type: 'button', textContent: '−' });
-    minus.setAttribute('aria-label', 'One less ' + it.name);
-    const plus = el('button', { type: 'button', textContent: '+' });
-    plus.setAttribute('aria-label', 'One more ' + it.name);
-    const row = el('li', { className: 'row' }, img, info,
-      el('div', { className: 'step' }, minus, input, plus));
-
-    const paint = (typing) => {
-      if (!typing) input.value = it.picked;
-      minus.disabled = it.picked === 0;
-      plus.disabled = it.picked === it.qty;
-      row.classList.toggle('picked', it.picked > 0);
-    };
-    const set = (v, typing) => {
-      setQty(it, v);
-      savePicks(); paint(typing); renderTabs(); renderCart();
-    };
-    minus.onclick = () => set(it.picked - 1);
-    plus.onclick = () => set(it.picked + 1);
-    // Counted at every key: a cart that grows only when the buyer leaves the field moves Send order away from under the tap.
-    // A whole number that is not the count (above stock, a fraction, below 0) is replaced by the count; an empty or half-typed one stays.
-    input.oninput = () => set(input.value, input.value === '' || Number(input.value) === it.picked);
-    input.onchange = () => set(input.value);
-    paint();
-    list.append(row);
+  const percent = Math.round(p.rate * 100) + '%';
+  $('effect').replaceChildren(el('b', {}, ...unbroken('Your store used LAST RESORT!', "It's " + percent + ' effective.')), 'Every price here is ' + percent + ' of the average market price.');
+  $('asof').replaceChildren(...unbroken('Stock as of ' + localTime(asOf) + '.', ...(SHOW_PRICE && tcgAsOf ? ['TCGplayer prices as of ' + localTime(tcgAsOf) + '.'] : [])));
+  $('panel').setAttribute('aria-labelledby', 'tab' + active);
+  $('panel').replaceChildren(el('ul', { className: 'grid' }, ...p.items.map((it, n) => card(p, it, n === 0))));
+  // Under the list, the way to the other one.
+  portfolios.forEach((o, i) => {
+    if (i === active) return;
+    const b = el('button', { className: 'other', type: 'button', textContent: 'See the ' + o.items.length + (o.items.length === 1 ? ' product' : ' products') + ' at ' + o.label + ' of market' });
+    b.onclick = () => { openList(i); $('lists').scrollIntoView(); $('tabs').children[i].focus({ preventScroll: true }); };
+    $('panel').append(b);
   });
-  $('panel').replaceChildren(el('p', { className: 'asof', textContent: 'Stock as of ' + localTime(asOf) + (SHOW_PRICE && tcgAsOf ? '. TCGplayer prices as of ' + localTime(tcgAsOf) : '') + '.' }), list);
 }
 
 // Same arithmetic as the order function: whole cents per unit, times the quantity, then added up.
 const lineCents = (it) => (it.price == null ? null : Math.round(it.price * 100) * it.picked);
 
-function cartRows() {
-  const items = picked();
-  const rows = items.map(({ label, item }) => {
-    const c = lineCents(item);
-    const q = el('span', { className: 'q', textContent: '× ' + item.picked });
-    if (SHOW_PRICE) q.append(el('small', { textContent: c == null ? 'no price' : money(c / 100) }));
-    return el('li', {}, el('div', {}, item.name, el('small', { textContent: label + ' tab' + (SHOW_PRICE && c != null ? ', ' + each(item.price) : '') })), q);
-  });
-  if (SHOW_PRICE && rows.length) {
-    const total = items.reduce((s, { item }) => s + (lineCents(item) ?? 0), 0);
-    rows.push(el('li', { className: 'total' }, 'Total if you keep everything: ' + money(total / 100)
-      + (items.some(({ item }) => item.price == null) ? ' (items with no price not counted)' : ''),
-      el('small', { textContent: 'Pay in person, cash or Zelle, after you check it. Once you pay, all sales are final.' })));
-  }
-  return rows;
+const eachOf = (label, it) => (it.price == null ? 'No price yet' : each(it.price) + ', ' + label + ' of market');
+const sumOf = (it) => (!SHOW_PRICE ? '' : it.price == null ? 'no price' : money(lineCents(it) / 100));
+const unpriced = (items) => (SHOW_PRICE ? items.filter(({ item }) => item.price == null).length : 0);
+const totalOf = (items) => money(items.reduce((s, { item }) => s + (lineCents(item) ?? 0), 0) / 100);
+const totalRow = (items) => (SHOW_PRICE && items.length ? [el('p', { className: 'total' },
+  'Total if you keep everything' + (unpriced(items) ? ' (items with no price not counted)' : '') + ' ', el('b', { textContent: totalOf(items) }))] : []);
+
+// One product in the order, with its own minus and plus.
+function cartLine(label, it) {
+  const sum = el('span', { className: 'sum' });
+  const { box, input, cap, paint } = stepper(it, ', in your order', () => { sum.textContent = sumOf(it); });
+  // Typed down to 0, the line goes a moment after the field is left: at once would move Send order away from under the tap that left it.
+  input.onfocus = () => { it.line.typing = true; };
+  input.onblur = () => setTimeout(() => { if (it.line && document.activeElement !== input) { it.line.typing = false; renderCart(); } }, 400);
+  const li = el('li', { className: hue(label) }, el('div', { className: 'n' }, it.name, SHOW_PRICE ? el('span', { textContent: eachOf(label, it) }) : ''), box, sum, cap);
+  paint();
+  return { li, paint };
 }
 
 function renderCart() {
   const rows = picked();
   const units = rows.reduce((s, r) => s + r.item.picked, 0);
-  $('cart').replaceChildren(...cartRows());
-  $('cart-empty').hidden = rows.length > 0;
-  $('bar').hidden = rows.length === 0;
-  $('bar-text').textContent = units + (units === 1 ? ' item' : ' items') + ' picked';
+  // A line stays the same element while it is in the order, so the button or field in use keeps its focus.
+  let n = 0;
+  for (const p of portfolios) for (const it of p.items) {
+    if (it.picked || (it.line && it.line.typing)) {
+      it.line = it.line || cartLine(p.label, it);
+      if ($('cart').children[n] !== it.line.li) $('cart').insertBefore(it.line.li, $('cart').children[n] || null);
+      n += 1;
+    } else if (it.line) {
+      if (it.line.li.contains(document.activeElement)) $('order-h').focus({ preventScroll: true });
+      it.line.li.remove();
+      it.line = null;
+    }
+  }
+  $('cart-empty').hidden = n > 0;
+  $('totals').hidden = !units;
+  $('total').replaceChildren(...totalRow(rows));
+  $('bar-text').replaceChildren(units + (units === 1 ? ' item' : ' items') + (unpriced(rows) ? ', some with no price' : '') + ' ', ...(SHOW_PRICE ? [el('b', { textContent: totalOf(rows) })] : []));
+  const appears = $('bar').hidden && units > 0 && $('thanks').hidden;
+  $('bar').hidden = !units || !$('thanks').hidden;
+  if (appears) document.activeElement.scrollIntoView({ block: 'nearest' }); // the page just got shorter: keep the field or button in use whole
 }
 
 function fail(msg) { $('err').textContent = msg; $('err').hidden = false; }
@@ -518,7 +666,10 @@ $('form').onsubmit = async (e) => {
 
   const items = rows.map(({ portfolio, label, item }) => ({ tab: label, portfolio, name: item.name, qty: item.picked, priceEach: SHOW_PRICE ? item.price : null }));
   const order = { name, store, phone, email, note, website: f.website.value, items };
-  const sent = cartRows(); // what Order sent shows: the picks in this order, also when they change while it is sending
+  // What Order sent shows: the picks in this order, also when they change while it is sending.
+  const sent = rows.map(({ label, item }) => el('li', { className: hue(label) },
+    el('div', { className: 'n' }, item.name, el('span', { textContent: item.picked + (SHOW_PRICE ? ' at ' + eachOf(label, item) : '') })), el('span', { className: 'sum', textContent: sumOf(item) })));
+  const sentTotal = totalRow(rows);
   $('go').disabled = true; $('go').textContent = 'Sending…';
   try {
     await sendOrder(order);
@@ -530,10 +681,16 @@ $('form').onsubmit = async (e) => {
   $('thanks-mail').textContent = 'A confirmation is on its way to ' + email + '.';
   $('thanks-mail').hidden = !email;
   $('thanks-cart').replaceChildren(...sent);
-  document.querySelector('header').hidden = true; $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
-  $('thanks-h').focus(); scrollTo(0, 0);
+  $('thanks-total').replaceChildren(...sentTotal);
+  $('shop').hidden = true; $('bar').hidden = true; $('thanks').hidden = false;
+  $('thanks-h').focus(); $('page').scrollTop = 0;
   clearPicks(); // last: when the cursor leaves a quantity field above, its change event saves the picks again
 };
+
+// A field or a tabbed-to control that is cut off at the edge of the page comes whole into view; browsers leave the last pixels behind the edge.
+// Not for a pressed button: it would move from under the finger.
+if (window.CSS && CSS.supports('selector(:focus-visible)')) $('page').addEventListener('focusin', (e) => { if (e.target.matches('#page :focus-visible')) e.target.scrollIntoView({ block: 'nearest' }); });
+$('page').focus({ preventScroll: true }); // the part that scrolls: the arrow keys and Page Down work at once
 
 fetch('snapshot.json', { cache: 'no-cache' })
   .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
@@ -552,9 +709,6 @@ fetch('snapshot.json', { cache: 'no-cache' })
     }).filter((p) => p.items.length); // a list with no products gets no tab, so the first tab that opens has products
     loadPicks();
     buildTabs(); renderTabs(); renderPanel(); renderCart();
-    // The hero shows the first few products in stock, from the same list.
-    $('shelf').replaceChildren(...portfolios.flatMap((p) => p.items).filter((i) => i.image).slice(0, 5)
-      .map((i) => el('img', { src: i.image, alt: '', referrerPolicy: 'no-referrer', onerror() { this.remove(); } })));
   })
   .catch(() => $('status')?.classList.add('failed')); // once the list is on the page #status is gone
 </script>

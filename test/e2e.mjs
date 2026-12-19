@@ -1,5 +1,5 @@
 // node test/e2e.mjs : the page and the function together under `wrangler pages dev`, in a headless browser at 390 px.
-// Everything stays on 127.0.0.1: the browser's requests to any other host (fonts, product images) are aborted and
+// Everything stays on 127.0.0.1: the browser's requests to any other host (product images) are aborted and
 // mail goes to the local TLS catcher. Playwright is not a dependency of this project: it is loaded from this
 // project if installed, else from PLAYWRIGHT_FROM (default /home/dev/qa/).
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ mkdirSync(SHOTS, { recursive: true });
 // the same data every day, whatever the daily job wrote. The 80% list: 24 products, the first with 1 left, one sold out. Run 13 renders the real file.
 const ALT = join(TMP, 'e2e');
 for (const d of ['functions/api', 'site']) mkdirSync(join(ALT, d), { recursive: true });
-for (const f of ['functions/api/order.js', 'site/index.html', 'wrangler.toml']) cpSync(join(ROOT, f), join(ALT, f));
+for (const f of ['functions/api/order.js', 'site/index.html', 'site/fonts', 'wrangler.toml']) cpSync(join(ROOT, f), join(ALT, f), { recursive: true });
 const product = (name, qty, market, tcg) => ({ name, qty, market, tcg, set: 'Test set', variant: 'Normal' });
 const FIXED = { asOf: '2026-12-18 12:00 UTC', tcgAsOf: '2026-12-18 12:05 UTC', portfolios: [
   { name: 'Pops min 80%', items: [product('Test Box 1 ', 1, 169.75, 170.24), product('Test Box sold out', 0, 49.99, 50.01),
@@ -66,6 +66,7 @@ const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigi
 // A run that needs stock picks its row by the stock in the snapshot the page is served, never by the row's position.
 const inStock = (p) => p.items.filter((i) => i.qty > 0);
 const FIRST = inStock(FIXED.portfolios.find((p) => p.name === 'Pops min 80%') || { items: [] }); // the rows of the first tab, in order
+const barText = (page) => page.locator('#bar-text').innerText().then((t) => t.split('\n'));
 // The first row on the first tab, other than `skip`, with `need` or more in stock. With none, `run` stops here and says so.
 function rowWith(need, run, skip = -1) {
   const n = FIRST.findIndex((i, k) => k !== skip && i.qty >= need);
@@ -73,16 +74,37 @@ function rowWith(need, run, skip = -1) {
   return n;
 }
 
+// ---- the name, the sign and the two lines about the name ----
+const NAME = 'Last Resort';
+const HEADLINE = NAME + ': sealed Pokemon for Tampa Bay card stores';
+const effect = (percent) => `Your store used ${NAME.toUpperCase()}! It's ${percent} effective. Every price here is ${percent} of the average market price.`;
+const effectLine = async (page) => (await page.locator('#effect').innerText()).replace(/\s+/g, ' ').trim();
+
 // ---- run 1: a full order ----
 const NOTE = 'Text me first please. E2ENOTE';
 let page = await open();
 console.log(`page: ${dev.base}/ at 390 x 844, title "${await page.title()}", rows on the first tab ${await page.locator('.row').count()}`);
 const tabsWithRows = [await page.getByRole('tab').count(), await page.locator('.row').count()];
 assert.ok(tabsWithRows[0] >= 2 && tabsWithRows[1] >= 21, `runs 1, 6 and 7 need both lists in stock and run 6 needs 21 products on the first tab; found ${tabsWithRows[0]} tabs and ${tabsWithRows[1]} products`);
+assert.deepEqual([await page.title(), await page.locator('meta[property="og:title"]').getAttribute('content'), await page.getByRole('heading', { level: 1 }).innerText()], [HEADLINE, HEADLINE, NAME]);
+const sign = await page.locator('.sign text').evaluateAll((all) => all.map((t) => t.textContent));
+assert.deepEqual(sign, ['SEALED POKEMON', NAME, NAME, 'YOU WANTED 50%.', 'WE KNOW.', 'NO', 'VACANCY']); // the name twice: its shadow and itself
+assert.ok((await page.locator('footer').innerText()).startsWith(NAME + '. '));
+assert.equal(await page.locator('header .only').innerText(), "Only works after you've tried everyone else.");
+// The percentage in the line at the lists is the rate of the open one.
+for (const [n, percent] of [[1, '85%'], [0, '80%']]) {
+  await page.getByRole('tab').nth(n).click();
+  assert.equal(await effectLine(page), effect(percent));
+}
+const source = readFileSync(join(ROOT, 'site', 'index.html'), 'utf8');
+for (const gone of [/inventory\s+of/i, /except the price/i]) assert.ok(!gone.test(source), 'the page still says ' + gone);
+assert.deepEqual(await page.evaluate(() => document.fonts.ready.then((f) => [...f].map((x) => x.family.replace(/"/g, '') + ' ' + x.status).sort())), ['Jost loaded', 'League Gothic loaded', 'Yellowtail loaded']);
 const two = rowWith(2, 'run 1');
 const picks = [await pick(page, two, 2), await pick(page, rowWith(1, 'run 1', two), 1)];
 await page.getByRole('tab').nth(1).click();
 picks.push(await pick(page, 0, 1));
+const sumOfPicks = usd(picks.reduce((s, p) => s + cents(p.each) * p.qty, 0));
+assert.deepEqual([await barText(page), await page.locator('#total b').innerText()], [['4 items', sumOfPicks], sumOfPicks]);
 await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '(555) 010-0142', email: 'mary@buyers.test', note: NOTE });
 const sendingBoth = page.waitForRequest('**/api/order');
 await page.locator('#go').click();
@@ -106,7 +128,7 @@ for (const p of picks) {
   console.log('  ' + line);
   assert.ok(toOwner.body.includes(line) && toBuyer.body.includes(line), 'both mails must hold the page price: ' + line);
 }
-const total = 'Total: ' + usd(picks.reduce((s, p) => s + cents(p.each) * p.qty, 0));
+const total = 'Total: ' + sumOfPicks;
 assert.ok(toOwner.body.includes(total) && toBuyer.body.includes(total), total);
 assert.ok(toOwner.body.includes('Note: ' + NOTE) && !toBuyer.raw.includes('E2ENOTE'));
 assert.ok(toBuyer.body.includes('Delivery and payment are in person.') && toBuyer.body.includes('Rahim will call you from (650) 484-6374 to confirm before delivery.'));
@@ -164,9 +186,10 @@ assert.deepEqual([items.length, items[0].qty, changed.qty, await page.locator('#
 release();
 await page.locator('#thanks').waitFor({ state: 'visible' });
 const paid = usd(Math.round(items[0].priceEach * 100) * items[0].qty);
-assert.deepEqual(await page.locator('#thanks-cart .q').allInnerTexts(), [`× ${items[0].qty}\n${paid}`]);
-const sentTotal = (await page.locator('#thanks-cart .total').innerText()).split('\n')[0];
-assert.equal(sentTotal, 'Total if you keep everything: ' + paid);
+assert.deepEqual(await page.locator('#thanks-cart li').allInnerTexts(), [`${changed.name}\n${items[0].qty} at ${changed.each} each, 80% of market\n${paid}`]);
+const sentTotal = (await page.locator('#thanks-total').innerText()).replace(/\s+/g, ' ');
+assert.equal(sentTotal, 'Total if you keep everything ' + paid);
+assert.equal(await page.locator('#bar').isVisible(), false);
 assert.equal(mails.length, 1); // no buyer email given: the owner's mail only
 assert.ok(mails[0].body.includes(`${changed.name} x ${items[0].qty}: ${changed.each} each = ${paid}`), mails[0].body);
 console.log(`\nquantity changed to ${changed.qty} while sending: posted ${items[0].qty}, sent screen x ${items[0].qty}, "${sentTotal}"`);
@@ -209,11 +232,11 @@ for (const [key, label, value, words] of [
   const state = () => field.evaluate((e) => [e === document.activeElement, e.getAttribute('aria-invalid'), e.getAttribute('aria-describedby')]);
   assert.deepEqual(await state(), [true, 'true', await note.getAttribute('id')]);
   await page.setViewportSize({ width: 390, height: 400 });
-  const places = () => field.evaluate((e) => [innerHeight, e.closest('label').getBoundingClientRect().top, e.closest('label').nextElementSibling.getBoundingClientRect().bottom].map(Math.round));
+  const places = () => field.evaluate((e) => [document.getElementById('bar').getBoundingClientRect().top, e.closest('label').getBoundingClientRect().top, e.closest('label').nextElementSibling.getBoundingClientRect().bottom].map(Math.round));
   await page.waitForFunction((k) => {
     const l = document.querySelector(`#form [name=${k}]`).closest('label');
-    return innerHeight === 400 && l.getBoundingClientRect().top >= 0 && l.nextElementSibling.getBoundingClientRect().bottom <= 400;
-  }, key, { timeout: 5000 }).catch(async () => assert.fail(`${key}: not in view; window, label top, message bottom: ${await places()}`));
+    return innerHeight === 400 && l.getBoundingClientRect().top >= 0 && l.nextElementSibling.getBoundingClientRect().bottom <= document.getElementById('bar').getBoundingClientRect().top;
+  }, key, { timeout: 5000 }).catch(async () => assert.fail(`${key}: not in view; bar top, label top, message bottom: ${await places()}`));
   await field.fill(good[key]);
   assert.deepEqual([await note.isVisible(), ...(await state()).slice(1)], [false, null, null]);
   console.log(`refused ${key} ${JSON.stringify(value)}: "${words}"`);
@@ -238,22 +261,22 @@ for (const [k, [store, inMail = store]] of [['Cards \u2018n\u2019 More', "Cards 
   await page.context().close();
 }
 
-// ---- run 6: a tab change from far down the list shows the other list from its top; near the top nothing moves ----
+// ---- run 6: the button under a list opens the other list from its top, with the focus on its tab; a press on a tab moves nothing ----
 page = await open();
 const listAt = () => page.evaluate(() => {
   const at = (s) => document.querySelector(s).getBoundingClientRect();
-  return { scroll: Math.round(scrollY), tabs: Math.round(at('#tabs').bottom), first: Math.round(at('.row').top), window: innerHeight };
+  return { scroll: Math.round(document.querySelector('#page').scrollTop), tabs: Math.round(at('#tabs').bottom), first: Math.round(at('.row').top), window: innerHeight };
 });
-await page.locator('.row').nth(20).evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' }));
-await page.getByRole('tab').nth(1).click();
+await page.getByRole('button', { name: 'See the 2 products at 85% of market' }).click();
 let at = await listAt();
-assert.ok(at.first >= at.tabs && at.first < at.window / 2, 'after a tab change from product 21 the first product is not in view below the tabs: ' + JSON.stringify(at));
-await page.evaluate(() => scrollTo({ top: document.querySelector('#tabs').getBoundingClientRect().top + scrollY - 200, behavior: 'instant' }));
+assert.ok(at.tabs > 0 && at.first >= at.tabs && at.first < at.window / 2, 'after the button under the list the first product of the other list is not in view below the tabs: ' + JSON.stringify(at));
+assert.deepEqual([await page.locator('.tab').evaluateAll((all) => all.map((b) => [b.ariaSelected, b === document.activeElement])), await page.locator('.row').count()], [[['false', false], ['true', true]], 2]);
 const before = await listAt();
 await page.getByRole('tab').nth(0).click();
 at = await listAt();
 assert.deepEqual(at, before, 'the page moved though the top of the list was in view');
-console.log('\ntab change from product 21: first product in view; with the list top in view the page stays at ' + at.scroll);
+assert.equal(await page.getByRole('button', { name: 'See the 2 products at 85% of market' }).count(), 1);
+console.log('\nthe button under the list: the other list from its top, first product in view; a press on a tab leaves the page at ' + at.scroll);
 
 // ---- run 7: the tap that ends the typing of a quantity also opens the tab; a keyboard user stays on the tab ----
 page = await open();
@@ -303,7 +326,7 @@ await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 await page.locator('#go').click();
 await page.locator('#thanks').waitFor({ state: 'visible' });
 assert.deepEqual(sentOrder.items.map((i) => [i.tab, i.name, i.qty, usd(Math.round(i.priceEach * 100))]), [[old.tab, old.name, 1, old.each]]);
-assert.deepEqual(await page.locator('#thanks-cart li:not(.total)').allInnerTexts(), [`${old.name}\n${old.tab} tab, ${old.each} each\n× 1\n${old.each}`]);
+assert.deepEqual(await page.locator('#thanks-cart li').allInnerTexts(), [`${old.name}\n1 at ${old.each} each, ${old.tab} of market\n${old.each}`]);
 console.log('no replaceChildren: ' + old.name + ' picked and sent');
 
 // ---- run 10: a quantity counts while it is typed, so leaving the field moves nothing and the order holds what the page shows ----
@@ -316,12 +339,14 @@ const retype = async (keys) => { await box.click(); await page.keyboard.press('C
 // The quantity in the cart, on the tab, in the bar and in the saved picks, and where Send order is on the page.
 const counted = () => page.evaluate(() => {
   const n = (s) => { const e = document.querySelector(s); return !e || e.hidden ? 0 : Number((e.textContent.match(/\d+/) || [0])[0]); };
-  return { cart: n('#cart .q'), tab: n('.tab .n'), bar: n('#bar'), saved: JSON.parse(sessionStorage.getItem('picks') || '[]').reduce((s, p) => s + p[2], 0), send: document.querySelector('#go').getBoundingClientRect().top + scrollY };
+  return { cart: Number(document.querySelector('#cart input')?.value || 0), tab: n('.tab .n'), bar: n('#bar'), saved: JSON.parse(sessionStorage.getItem('picks') || '[]').reduce((s, p) => s + p[2], 0), send: document.querySelector('#go').getBoundingClientRect().top + document.querySelector('#page').scrollTop };
 });
+const capOf = (input) => input.evaluate((e) => e.closest('li').querySelector('.cap').textContent);
 for (const [keys, want] of [['2', 2], ['', 0], ['0', 0], ['-3', 0], ['2.5', 2], [String(stock + 1), stock]]) {
   await retype(keys);
   const typing = await counted();
   assert.deepEqual({ ...typing, send: 0, field: await box.inputValue() }, { cart: want, tab: want, bar: want, saved: want, send: 0, field: keys === '' ? '' : String(want) }, `typed ${JSON.stringify(keys)}, still in the field`);
+  assert.equal(await capOf(box), Number(keys) > stock ? `Only ${stock} in stock.` : '');
   assert.equal(await box.evaluate((e) => e === document.activeElement), true);
   await box.evaluate((e) => e.blur());
   assert.deepEqual([await counted(), await box.inputValue()], [typing, String(want)], `typed ${JSON.stringify(keys)}, then left the field`);
@@ -335,10 +360,72 @@ await page.locator('#thanks').waitFor({ state: 'visible' });
 assert.deepEqual(typedOrders.map((o) => o.items.map((i) => i.qty)), [[stock]]);
 console.log(`typed quantities count at once, leaving the field moves nothing; typed ${stock + 1} of ${stock} in stock: the order holds ${stock}`);
 
+// The order's own lines: minus, plus and a typed quantity change the line, the card, the bar, the total and the saved picks; 0 takes the line out.
+typedOrders = [];
+page = await open({ before: (context) => context.route('**/api/order', (route) => { typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
+const [a, b] = [rowWith(3, 'the order lines'), rowWith(2, 'the order lines', rowWith(3, 'the order lines'))].sort((x, y) => x - y);
+const [pa, pb] = [await pick(page, a, 1), await pick(page, b, 2)];
+const inOrder = (name) => page.locator('#cart li').filter({ hasText: name });
+// What every place says, for `qa` of the first product and `qb` of the second; the page has to agree with itself.
+const agree = async (qa, qb, what) => {
+  const lines = [[pa, qa], [pb, qb]].filter(([, q]) => q);
+  const sum = usd(lines.reduce((s, [p, q]) => s + cents(p.each) * q, 0));
+  const shown = await page.evaluate(() => [[...document.querySelectorAll('#cart li')].map((li) => [li.querySelector('.n').firstChild.textContent, li.querySelector('input').value, li.querySelector('.sum').textContent]),
+    JSON.parse(sessionStorage.getItem('picks')).map((p) => p.slice(1))]);
+  assert.deepEqual(shown, [lines.map(([p, q]) => [p.name, String(q), usd(cents(p.each) * q)]), lines.map(([p, q]) => [p.name, q])], what);
+  assert.deepEqual(await Promise.all([a, b].map((k) => page.locator('.row input').nth(k).inputValue())), [String(qa), String(qb)], what + ': the cards');
+  assert.deepEqual([await barText(page), await page.locator('#total b').innerText()], [[qa + qb + (qa + qb === 1 ? ' item' : ' items'), sum], sum], what + ': the bar and the total');
+};
+await agree(1, 2, 'picked on the cards');
+await inOrder(pa.name).getByRole('button', { name: /^One more/ }).click();
+await agree(2, 2, 'plus in the order');
+await inOrder(pa.name).getByRole('button', { name: /^One less/ }).click();
+await agree(1, 2, 'minus in the order');
+const typed = inOrder(pa.name).locator('input');
+await typed.click();
+await page.keyboard.press('ControlOrMeta+a');
+await page.keyboard.type('99');
+const most = FIRST[a].qty;
+await agree(most, 2, 'typed 99 in the order');
+assert.deepEqual([await capOf(typed), await typed.evaluate((e) => e === document.activeElement)], [`Only ${most} in stock.`, true]);
+// Emptied: it counts as 0 at once, the line stays for the next digit, and Send order does not move when the field is left.
+await page.keyboard.press('ControlOrMeta+a');
+await page.keyboard.press('Delete');
+assert.deepEqual([await typed.inputValue(), await page.locator('#cart li').count(), await barText(page)], ['', 2, ['2 items', usd(cents(pb.each) * 2)]]);
+await page.keyboard.type('2');
+await agree(2, 2, 'emptied, then typed 2');
+await page.keyboard.press('ControlOrMeta+a');
+await page.keyboard.press('Delete');
+assert.deepEqual(await typed.evaluate((e) => { const at = () => document.querySelector('#go').getBoundingClientRect().top; const was = at(); e.blur(); return at() - was; }), 0);
+await page.locator('#cart li').nth(1).waitFor({ state: 'detached' });
+await agree(0, 2, 'left empty: the line is gone');
+// Minus down to 0 takes the line out at once; the focus goes to the heading, not to the top of the page.
+await inOrder(pb.name).getByRole('button', { name: /^One less/ }).focus();
+await page.keyboard.press('Enter');
+await agree(0, 1, 'minus with the keyboard');
+await page.keyboard.press('Enter');
+assert.deepEqual([await page.locator('#cart li').count(), await page.locator('#cart-empty').isVisible(), await page.locator('#totals').isVisible(), await page.locator('#bar').isVisible(), await page.evaluate(() => document.activeElement.id)], [0, true, false, false, 'order-h']);
+await pick(page, b, 1);
+await inOrder(pb.name).getByRole('button', { name: /^One more/ }).click();
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
+await page.locator('#go').click();
+await page.locator('#thanks').waitFor({ state: 'visible' });
+assert.deepEqual(typedOrders.map((o) => o.items.map((i) => [i.name, i.qty])), [[[pb.name, 2]]]);
+console.log('quantities changed, typed, emptied and removed in the order: the line, the card, the bar, the total, the saved picks and the sent order agree');
+
+// Phones of 390 and 320 px: nothing is wider than the window, and the bar begins where the page ends.
+for (const width of [390, 320]) {
+  page = await open({ viewport: { width, height: 568 } });
+  await pick(page, 0, 1);
+  const box = await page.evaluate(() => { const p = document.querySelector('#page'), r = p.getBoundingClientRect(), bar = document.querySelector('#bar').getBoundingClientRect(); return { wide: [document.documentElement.scrollWidth - innerWidth, p.scrollWidth - p.clientWidth], gap: bar.top - r.bottom, end: bar.bottom - innerHeight }; });
+  assert.deepEqual(box, { wide: [0, 0], gap: 0, end: 0 }, width + ' px');
+}
+console.log('390 and 320 px: no sideways scroll, the bar has its own row under the page');
+
 // A quantity field at the bottom edge of a short window (a phone with its keyboard open): the bar that comes with the first key does not cover it.
 page = await open({ viewport: { width: 390, height: 400 } });
 const low = page.locator('.row input').nth(3);
-await low.evaluate((e) => { document.documentElement.style.scrollBehavior = 'auto'; scrollBy(0, e.getBoundingClientRect().bottom - innerHeight + 2); });
+await low.evaluate((e) => { document.querySelector('#page').scrollBy(0, e.getBoundingClientRect().bottom - innerHeight + 2); });
 await low.focus();
 await page.keyboard.type('1');
 await page.waitForFunction(() => document.activeElement.getBoundingClientRect().bottom <= document.getElementById('bar').getBoundingClientRect().top, null, { timeout: 3000 })
@@ -351,7 +438,7 @@ const SNAP = { ...FIXED, portfolios: FIXED.portfolios.map((p) => ({ ...p, items:
 const [P80, P85] = ['Pops min 80%', 'Pops min 85%'].map((name) => SNAP.portfolios.find((p) => p.name === name));
 const without = (...empty) => ({ ...SNAP, portfolios: SNAP.portfolios.map((p) => (empty.includes(p.name) ? { ...p, items: [] } : p)) });
 // Serves `snap` as snapshot.json; `saved` is put in the browser tab's saved picks first. Ready once the loaded list has replaced "Loading".
-const openWith = (snap, saved) => open({ wait: '#panel > p:not(#status)', before: async (context) => {
+const openWith = (snap, saved) => open({ wait: '.row, #panel > p:not(#status)', before: async (context) => {
   await context.route('**/snapshot.json', (route) => route.fulfill({ json: snap }));
   if (saved) await context.addInitScript((s) => sessionStorage.setItem('picks', s), JSON.stringify(saved));
 } });
@@ -364,7 +451,8 @@ const [first85, first80] = [inStock(P85)[0].name.trim(), inStock(P80)[0].name.tr
 page = await openWith(without(P85.name), [[P85.name, first85, 1], [P80.name, first80, 1]]);
 assert.deepEqual(await tabTexts(page), [['true', '80% of market', n80 + ' products']]);
 assert.equal(await page.locator('.row').count(), n80);
-assert.deepEqual(await page.locator('#cart li:not(.total) > div').allInnerTexts(), [first80 + '\n80% tab, ' + (await pick(page, 0, 0)).each + ' each']);
+assert.deepEqual(await page.locator('#cart .n').allInnerTexts(), [first80 + '\n' + (await pick(page, 0, 0)).each + ' each, 80% of market']);
+assert.deepEqual([await effectLine(page), await page.locator('.other').count()], [effect('80%'), 0]); // no other list, so no button to it
 assert.deepEqual(await changedLine(page), ['No longer in stock: ' + first85]);
 console.log(`\n85% list empty: one tab, "80% of market / ${n80} products", open; saved 85% pick dropped and named, saved 80% pick kept`);
 
@@ -372,6 +460,7 @@ console.log(`\n85% list empty: one tab, "80% of market / ${n80} products", open;
 mails.length = 0; posts.length = 0;
 page = await openWith(without(P80.name));
 assert.deepEqual(await tabTexts(page), [['true', '85% of market', inStock(P85).length + ' products']]);
+assert.deepEqual([await effectLine(page), await page.locator('.other').count()], [effect('85%'), 0]);
 const p85 = await pick(page, 0, 1);
 assert.equal(p85.tab, '85%');
 await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
@@ -386,7 +475,8 @@ console.log(`80% list empty: opens on "85% of market"; ${p85.name} x 1 at ${p85.
 
 // Both empty: no tab row, and the panel says nothing is in stock, with Rahim's number to call.
 page = await openWith(without(P80.name, P85.name));
-assert.deepEqual([await page.getByRole('tab').count(), await page.locator('#tabs').isVisible(), await page.locator('#shelf img').count()], [0, false, 0]);
+assert.deepEqual([await page.getByRole('tab').count(), await page.locator('#tabs').isVisible(), await page.locator('#effect').isVisible()], [0, false, false]);
+assert.ok(!/in stock/i.test(await page.locator('header').innerText()), 'nothing is in stock, and the top of the page says it is');
 assert.equal(await page.locator('#panel').innerText(), 'Nothing is in stock right now. Call Rahim at (650) 484-6374 to ask what is coming in.');
 assert.equal(await page.locator('#panel a').getAttribute('href'), 'tel:+16504846374');
 console.log('both lists empty: no tabs; "' + await page.locator('#panel').innerText() + '"');
@@ -405,9 +495,9 @@ assert.deepEqual(await changedLine(page), ['No longer in stock: ' + gone.name.tr
   'Check your pick: ' + twin.name.trim() + ' (more than one product now has this name)']);
 assert.deepEqual(await page.locator('.row.picked .name').allInnerTexts(), [lower, raised, kept1].map((i) => i.name.trim())); // neither twin is picked
 assert.equal(await page.locator('#changed *:not(span)').count(), 0);
-const kept = await page.locator('#cart li:not(.total) > div').evaluateAll((all) => all.map((d) => d.firstChild.textContent));
+const kept = await page.locator('#cart .n').evaluateAll((all) => all.map((d) => d.firstChild.textContent));
 assert.deepEqual(kept, [lower, raised, kept1].map((i) => i.name.trim()));
-const shownTotal = (await page.locator('#cart .total').innerText()).split('\n')[0];
+const shownTotal = (await page.locator('#total').innerText()).replace(/\s+/g, ' ');
 await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 const sendingKept = page.waitForRequest('**/api/order');
 await page.locator('#go').click();
@@ -415,7 +505,7 @@ await page.locator('#thanks').waitFor({ state: 'visible' });
 const sentKept = (await sendingKept).postDataJSON().items;
 assert.deepEqual(sentKept.map((i) => [i.name, i.qty]), [[lower.name.trim(), 1], [raised.name.trim(), 2], [kept1.name.trim(), 1]]);
 assert.deepEqual(posts.map((p) => p.status), [200]);
-assert.ok(mails[0].body.includes(shownTotal.replace('Total if you keep everything', 'Total')), shownTotal + '\n' + mails[0].body);
+assert.ok(mails[0].body.includes(shownTotal.replace('Total if you keep everything', 'Total:')), shownTotal + '\n' + mails[0].body);
 console.log(`saved picks after a refresh: "${(await changedLine(page)).join(' | ')}"; sent ${sentKept.length} lines, "${shownTotal}" in the mail`);
 
 // Page left open: the function's refusal says the stock changed and to reload. Its snapshot does not hold the made-up product, nor 1 more of `raised`.
@@ -426,7 +516,7 @@ await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 await page.locator('#go').click();
 await page.locator('#err').waitFor({ state: 'visible' });
 assert.equal(await page.locator('#err').innerText(), 'Your order was not sent. A product in the order is not on the list now. ' + LEFT_OPEN);
-await page.getByRole('button', { name: 'One less Sold this morning' }).click();
+await page.locator('.row').getByRole('button', { name: 'One less Sold this morning' }).click();
 await pick(page, inStock(P80).indexOf(raised) + 1, raised.qty + 1);
 await page.locator('#go').click();
 await page.waitForFunction(() => document.getElementById('err').textContent.startsWith('Your order was not sent. A quantity'));
@@ -438,7 +528,7 @@ console.log('page left open: "' + await page.locator('#err').innerText() + '"');
 const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
 const norm = (s) => String(s).trim().toLowerCase(); // how the page matches a list name
 const realLists = ['Pops min 80%', 'Pops min 85%'].map((name) => inStock(REAL.portfolios.find((p) => norm(p.name) === norm(name)) || { items: [] })).filter((items) => items.length);
-page = await open({ wait: '#panel > p:not(#status), #status.failed', before: (context) => context.route('**/snapshot.json', (route) => route.fulfill({ path: join(ROOT, 'site', 'snapshot.json') })) });
+page = await open({ wait: '.row, #panel > p:not(#status), #status.failed', before: (context) => context.route('**/snapshot.json', (route) => route.fulfill({ path: join(ROOT, 'site', 'snapshot.json') })) });
 assert.equal(await page.locator('#status.failed').count(), 0, 'the page did not load the real site/snapshot.json');
 assert.equal(await page.getByRole('tab').count(), realLists.length);
 for (const [k, items] of realLists.entries()) {
@@ -448,6 +538,7 @@ for (const [k, items] of realLists.entries()) {
 }
 console.log(`real site/snapshot.json: products on each tab, as in the file: ${realLists.map((items) => items.length).join(', ') || 'none'}`);
 
+assert.deepEqual([...aborted].filter((host) => host !== 'public.getcollectr.com'), [], 'the page asks another host for more than product images');
 console.log('\nrequests to other hosts, all aborted: ' + ([...aborted].join(', ') || 'none'));
 console.log('screenshots: ' + (process.env.E2E_SHOTS ? join(SHOTS, 'e2e-thanks.png') + ', ' + join(SHOTS, 'e2e-error.png') : 'not kept (set E2E_SHOTS to a folder to keep them)'));
 await browser.close();
