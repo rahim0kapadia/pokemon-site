@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node test/price.test.mjs && node test/refresh-snapshot.test.mjs && node test/order.test.mjs && node test/e2e.mjs"
+    "test": "node test/price.test.mjs && node test/refresh-snapshot.test.mjs && node test/order.test.mjs && node test/e2e.mjs && node test/cleanup.test.mjs"
   },
   "dependencies": {
     "worker-mailer": "1.3.1"

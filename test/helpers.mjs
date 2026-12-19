@@ -93,3 +93,4 @@ export async function stopAll() {
   rmSync(TMP, { recursive: true, force: true });
 }
 process.on('exit', () => { for (const dev of running) dev.stop(); });
+for (const [sig, n] of [['SIGTERM', 15], ['SIGINT', 2], ['SIGHUP', 1]]) process.on(sig, () => process.exit(128 + n)); // ponytail: SIGKILL (timeout -s KILL, the OOM killer) still leaves wrangler running; nothing in-process can catch it
