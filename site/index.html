@@ -470,14 +470,14 @@ function stepper(it, where, onpaint) {
   cap.setAttribute('role', 'status');
   const paint = (typing) => {
     if (!typing) input.value = it.picked;
-    minus.disabled = it.picked === 0;
+    minus.disabled = it.picked === 0 && !where; // in the order a press at 0 still has to be heard: it restarts the hold in cartLine
     plus.disabled = it.picked === it.qty;
     onpaint();
   };
   const set = (v, typing) => {
     setQty(it, v);
     savePicks();
-    renderCart(); // before the buttons: a line at 0 hands on its focus, and a disabled button would have lost it
+    renderCart(); // a line at 0 hands on its focus
     for (const p of [it.card, it.line && it.line.paint]) if (p) p(typing && p === paint);
     renderTabs();
   };
@@ -565,8 +565,8 @@ const totalRow = (items) => (SHOW_PRICE && items.length ? [el('p', { className: 
 function cartLine(label, it) {
   const sum = el('span', { className: 'sum' });
   const { box, input, cap, paint } = stepper(it, ', in your order', () => { sum.textContent = sumOf(it); });
-  // At 0 the line stays in place for a moment after the last press, or after the field is left: gone at once, a quick extra tap on minus
-  // would meet the next product, and the tap that leaves the field would miss Send order.
+  // At 0 the line stays in place for 400 ms after the last press on it, each extra tap on minus included, or after the field is left: gone at once,
+  // an extra tap would meet the next product, and the tap that leaves the field would miss Send order.
   let timer;
   const leave = () => { clearTimeout(timer); timer = setTimeout(() => { if (it.line && it.line.li === li && document.activeElement !== input) { it.line.stays = false; renderCart(); } }, 400); };
   box.addEventListener('click', () => { it.line.stays = true; leave(); }, true); // before the button's own click
@@ -716,6 +716,16 @@ $('form').onsubmit = async (e) => {
 // The white edge above the heading does not count: there the buyer is still at the products or the rules. Without IntersectionObserver the button stays.
 if (window.IntersectionObserver) new IntersectionObserver((all) => { $('review').style.visibility = all[all.length - 1].isIntersecting ? 'hidden' : ''; },
   { root: $('page') }).observe($('order').firstElementChild);
+// Back after Review order leads to the same place among the products. A browser restores the scrolling of the window only, and here #page scrolls,
+// so the place is kept with the history entry that is left. Forward leads to the order again.
+$('review').onclick = () => history.replaceState($('page').scrollTop, '');
+window.onpopstate = (e) => {
+  if (location.hash === '#order') return $('order').scrollIntoView();
+  if (typeof e.state !== 'number') return;
+  $('page').scrollTop = e.state;
+  $('review').style.visibility = ''; // the order is off the screen again; the focus goes back to the button that was pressed
+  $('review').focus({ preventScroll: true });
+};
 // A field or a tabbed-to control that is cut off at the edge of the page comes whole into view; browsers leave the last pixels behind the edge.
 // Not for a pressed button: it would move from under the finger.
 if (window.CSS && CSS.supports('selector(:focus-visible)')) $('page').addEventListener('focusin', (e) => { if (e.target.matches('#page :focus-visible')) e.target.scrollIntoView({ block: 'nearest' }); });

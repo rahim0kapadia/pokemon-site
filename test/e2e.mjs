@@ -414,6 +414,15 @@ assert.equal(await page.locator('#cart li').count(), 2, 'the emptied line is gon
 assert.deepEqual(await barText(page), ['2 items', usd(cents(pb.each) * 2)]);
 await page.locator('#cart li').nth(1).waitFor({ state: 'detached' });
 await agree(0, 2, 'three quick taps on a line of 2');
+// Slower: four taps 140 ms apart on a line of 1. The last comes more than 400 ms after the line reached 0, and still meets that line, because each tap holds it.
+await pick(page, a, 1);
+await inOrder(pa.name).getByRole('button', { name: /^One less/ }).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+const slow = await inOrder(pa.name).getByRole('button', { name: /^One less/ }).evaluate((e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+for (let i = 0; i < 4; i++) { if (i) await page.waitForTimeout(140); await page.mouse.click(...slow); }
+assert.deepEqual(await page.evaluate(() => [[...document.querySelectorAll('#cart input')].map((i) => i.value), JSON.parse(sessionStorage.getItem('picks')).map((p) => p[2])]), [['0', '2'], [2]], 'four taps 140 ms apart: the emptied line is held and not saved, the next product is untouched');
+assert.deepEqual([await barText(page), await page.locator('#total b').innerText()], [['2 items', usd(cents(pb.each) * 2)], usd(cents(pb.each) * 2)]);
+await page.locator('#cart li').nth(1).waitFor({ state: 'detached' });
+await agree(0, 2, 'four taps 140 ms apart on a line of 1');
 await page.locator('.row').nth(b).getByRole('button', { name: /^One less/ }).click({ clickCount: 2 });
 // Sent while an emptied line still stands there: it is not in the order.
 await pick(page, a, 1);
@@ -473,6 +482,44 @@ await page.getByRole('link', { name: 'Review order' }).click();
 await page.locator('#go').scrollIntoViewIfNeeded();
 assert.equal(await page.getByRole('link', { name: 'Review order' }).count(), 1);
 console.log('Review order: gone while the order is on screen, back at the products; the bar does not move');
+
+// Back after Review order: the same place among the products, with the focus on the button; Forward: the order; one more Back leaves the store.
+page = await open();
+const toOrder = page.getByRole('link', { name: 'Review order' }); // `review` above belongs to an earlier page
+const shows = (state, where) => toOrder.waitFor({ state, timeout: 3000 }).catch(() => assert.fail(`Review order should be ${state} ${where}`));
+await page.locator('.row').nth(7).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+await pick(page, 7, 1);
+const place = () => page.evaluate(() => { const p = document.querySelector('#page').getBoundingClientRect(), at = (s) => document.querySelector(s).getBoundingClientRect(); return { path: location.pathname + location.hash, scroll: document.querySelector('#page').scrollTop, orderTop: Math.round(at('#order').top - p.top), focus: document.activeElement.id, entries: history.length }; });
+const reaches = (hash) => page.waitForFunction((h) => location.hash === h, hash);
+const started = await place();
+await toOrder.click();
+await reaches('#order');
+const atOrder = await place();
+assert.deepEqual([atOrder.path, atOrder.orderTop, atOrder.entries], ['/#order', 8, started.entries + 1]); // 8 px: the scroll-padding of #page; one entry, as any link to a place on the page
+await shows('hidden', 'at the order'); // a frame or two after the press; a Back before that, faster than a person, finds the place but can lose the focus
+await page.goBack();
+await reaches('');
+await shows('visible', 'after Back');
+assert.deepEqual(await place(), { ...started, focus: 'review', entries: started.entries + 1 }, 'Back after Review order');
+await page.goForward();
+await reaches('#order');
+assert.deepEqual([(await place()).orderTop, await page.locator('#cart li').count()], [8, 1], 'Forward leads to the order again');
+// Pressed twice, with a walk back up to the products in between: still one entry, so one Back.
+await page.locator('.row').nth(3).evaluate((e) => e.scrollIntoView());
+await shows('visible', 'back at the products by hand');
+await toOrder.click();
+await shows('hidden', 'at the order again');
+assert.equal((await place()).entries, started.entries + 1);
+// A reload at the order keeps the picks, and Back from there still leads to the place among the products.
+await page.reload();
+await page.locator('.row').first().waitFor();
+assert.deepEqual([(await place()).path, await page.locator('#cart li').count()], ['/#order', 1]);
+await page.goBack();
+await reaches('');
+assert.equal((await place()).scroll, started.scroll, 'Back after a reload at the order');
+await page.goBack();
+assert.equal(page.url(), 'about:blank', 'one Back from the products leaves the store');
+console.log('Back after Review order: the same place among the products, also after a reload at the order; Forward: the order; no extra step');
 
 // Phones of 390 and 320 px: nothing is wider than the window, and the bar begins where the page ends.
 for (const width of [390, 320]) {
