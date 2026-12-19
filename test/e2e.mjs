@@ -74,6 +74,7 @@ function rowWith(need, run, skip = -1) {
 const NAME = 'Last Resort';
 const HEADLINE = NAME + ': sealed Pokemon for Tampa Bay card stores';
 const effect = (percent) => `Your store used ${NAME.toUpperCase()}! It's ${percent} effective. Every price here is ${percent} of the average market price.`;
+const RATES = '80% for the usual. 85% for the hard to get.';
 const effectLine = async (page) => (await page.locator('#effect').innerText()).replace(/\s+/g, ' ').trim();
 
 // ---- run 1: a full order ----
@@ -91,7 +92,12 @@ assert.equal(await page.locator('header .only').innerText(), "Only works after y
 for (const [n, percent] of [[1, '85%'], [0, '80%']]) {
   await page.getByRole('tab').nth(n).click();
   assert.equal(await effectLine(page), effect(percent));
+  assert.equal(await page.locator('#rates').innerText(), RATES); // both lists: said on either tab
 }
+// The trade-in answer sits right after the 30 days entry, with the payment ones.
+assert.equal((await page.locator('#pool-h + dl > div:has-text("I want 30 days to pay.")').evaluate((e) => e.nextElementSibling.innerText)).replace(/\s+/g, ' ').trim(), "Can I pay with a trade-in? We'd offer you store credit, but you'd recognize the move. Cash or Zelle.");
+// A complaint answered in advance: the California number, just before the entry with the phone number.
+assert.equal((await page.locator('#pool-h + dl > div:has-text("Let me talk to someone else.")').evaluate((e) => e.previousElementSibling.innerText)).replace(/\s+/g, ' ').trim(), 'Why is that a California number? The area code says California. The driver says St. Pete.');
 const source = readFileSync(join(ROOT, 'site', 'index.html'), 'utf8');
 for (const gone of [/inventory\s+of/i, /except the price/i]) assert.ok(!gone.test(source), 'the page still says ' + gone);
 assert.deepEqual(await page.evaluate(() => document.fonts.ready.then((f) => [...f].map((x) => x.family.replace(/"/g, '') + ' ' + x.status).sort())), ['Jost loaded', 'League Gothic loaded', 'Yellowtail loaded']);
@@ -601,6 +607,7 @@ assert.deepEqual(await tabTexts(page), [['true', '80% of market', n80 + ' produc
 assert.equal(await page.locator('.row').count(), n80);
 assert.deepEqual(await page.locator('#cart .n').allInnerTexts(), [first80 + '\n' + (await pick(page, 0, 0)).each + ' each, 80% of market']);
 assert.deepEqual([await effectLine(page), await page.locator('.other').count()], [effect('80%'), 0]); // no other list, so no button to it
+assert.equal(await page.locator('#rates').isVisible(), false, 'one list: no line about the two');
 assert.deepEqual(await changedLine(page), ['No longer in stock: ' + first85]);
 console.log(`\n85% list empty: one tab, "80% of market / ${n80} products", open; saved 85% pick dropped and named, saved 80% pick kept`);
 
@@ -609,6 +616,7 @@ mails.length = 0; posts.length = 0;
 page = await openWith(without(P80.name));
 assert.deepEqual(await tabTexts(page), [['true', '85% of market', inStock(P85).length + ' products']]);
 assert.deepEqual([await effectLine(page), await page.locator('.other').count()], [effect('85%'), 0]);
+assert.equal(await page.locator('#rates').isVisible(), false, 'one list: no line about the two');
 const p85 = await pick(page, 0, 1);
 assert.equal(p85.tab, '85%');
 await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
@@ -623,7 +631,7 @@ console.log(`80% list empty: opens on "85% of market"; ${p85.name} x 1 at ${p85.
 
 // Both empty: no tab row, and the panel says nothing is in stock, with Rahim's number to call.
 page = await openWith(without(P80.name, P85.name));
-assert.deepEqual([await page.getByRole('tab').count(), await page.locator('#tabs').isVisible(), await page.locator('#effect').isVisible()], [0, false, false]);
+assert.deepEqual([await page.getByRole('tab').count(), await page.locator('#tabs').isVisible(), await page.locator('#effect').isVisible(), await page.locator('#rates').isVisible()], [0, false, false, false]);
 const saysInStock = async (page) => [/in stock/i.test(await page.locator('header').innerText()), await page.getByRole('heading', { level: 2, name: 'In stock now' }).count()];
 assert.deepEqual(await saysInStock(page), [false, 0], 'nothing is in stock, and the page says it is');
 assert.equal(await page.locator('#panel').innerText(), 'Nothing is in stock right now. Call Rahim at (650) 484-6374 to ask what is coming in.');
@@ -804,7 +812,7 @@ page = await openLanded();
 assert.ok(await page.getByRole('heading', { level: 2, name: 'Just landed' }).isVisible());
 const eachOn = async (tab, name) => { await page.getByRole('tab').nth(tab).click(); return (await page.locator('.row').filter({ has: page.getByText(name, { exact: true }) }).locator('.price').innerText()).match(/\$[\d,]+\.\d\d/)[0]; };
 const wantStrip = [];
-for (const [name, day] of Object.entries(LANDED)) wantStrip.push(`${name} ${await eachOn(name.includes('Tin') ? 1 : 0, name)} ${landedOn(day)}`);
+for (const [name, day] of Object.entries(LANDED)) wantStrip.push(`${name} ${await eachOn(name.includes('Tin') ? 1 : 0, name)} ${name.includes('Tin') ? '85%' : '80%'} of market ${landedOn(day)}`);
 assert.deepEqual(await strip(), wantStrip, 'newest first, each with its price and day; nothing old, undated, later than today, sold out or without a price');
 assert.deepEqual(await tagged(), [], 'a first visit has no "New to you"');
 const jokes = await page.evaluate(() => JOKES), jokeOf = (day) => jokes[(Date.parse(day) / 864e5) % jokes.length];

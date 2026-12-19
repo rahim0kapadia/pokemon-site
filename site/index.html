@@ -71,6 +71,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .new { position: relative; width: 100%; display: flex; flex-direction: column; padding: 10px; border: 0; border-radius: 6px; background: var(--white); text-align: left; font-size: 15px; line-height: 1.2; }
 .new .thumb { height: 92px; margin-bottom: 8px; }
 .new .what { font-weight: 600; margin-bottom: auto; overflow-wrap: anywhere; }
+.new small { margin-top: 2px; font-size: 14px; }
 .new b { margin-top: 6px; color: var(--c); font-size: 20px; font-variant-numeric: tabular-nums; }
 .new .tag { position: absolute; left: 0; top: 8px; padding: 2px 8px; border-radius: 0 4px 4px 0; background: var(--sun); font-weight: 700; font-size: 14px; }
 @media (hover: hover) { .new:hover { box-shadow: 0 0 0 3px var(--ink); } }
@@ -81,6 +82,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tab .n { position: absolute; right: 8px; bottom: 6px; min-width: 26px; padding: 3px 6px; border: 2px solid var(--ink); border-radius: 8px; background: var(--sun); color: var(--ink); font-size: 14px; font-weight: 700; line-height: 1.1; text-align: center; }
 .tab[aria-selected=true] { background: var(--c); color: var(--white); }
 .l80 { --c: var(--red); } .l85 { --c: var(--teal); }
+.rates { margin-top: 12px; font-size: 16px; line-height: 1.35; font-weight: 600; }
 .effect { margin-top: 12px; font-size: 16px; line-height: 1.35; }
 .effect b { display: block; font-weight: 700; font-size: 19px; line-height: 1.2; text-wrap: balance; }
 .least { margin-top: 2px; font-weight: 700; font-size: 18px; line-height: 1.3; }
@@ -216,8 +218,9 @@ summary { min-height: 48px; padding: 10px 12px; border: 2px solid var(--ink); bo
   .pitch .btn { display: inline-flex; margin-top: 20px; }
   .wall { padding-top: 18px; }
   .lists { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 28px; margin-bottom: 16px; }
-  .tabs { grid-template-columns: 210px 210px; grid-row: span 3; }
-  .effect { margin: 0; }
+  .tabs { grid-template-columns: 210px 210px; grid-row: span 4; }
+  .rates, .effect { margin: 0; }
+  .rates { margin-bottom: 6px; }
   .effect b { font-size: 20px; }
   .asof { margin: 2px 0 0; }
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -286,6 +289,7 @@ summary { min-height: 48px; padding: 10px 12px; border: 2px solid var(--ink); bo
       <h2 class="sr" id="stock-h" hidden>In stock now</h2>
       <div class="lists" id="lists">
         <div class="tabs" role="tablist" aria-label="Price lists" id="tabs" hidden></div>
+        <p class="rates" id="rates" hidden>80% for the usual. 85% for the hard to get.</p>
         <p class="effect" id="effect" hidden></p>
         <p class="min least" hidden>Minimum order <span class="amount"></span>.</p>
         <p class="asof" id="asof" hidden></p>
@@ -371,8 +375,10 @@ summary { min-height: 48px; padding: 10px 12px; border: 2px solid var(--ink); bo
       <dl>
         <div><dt>I can't pay online.</dt><dd><strong>Our payment system is a guy named Rahim.</strong> He takes cash or Zelle, in person, after you have checked everything.</dd></div>
         <div><dt>I want 30 days to pay.</dt><dd><strong>Terms: net zero days.</strong> Payment is due on the spot, and only for what you keep.</dd></div>
+        <div><dt>Can I pay with a trade-in?</dt><dd><strong>We'd offer you store credit, but you'd recognize the move.</strong> Cash or Zelle.</dd></div>
         <div><dt>You got that price off the internet.</dt><dd><strong>Yes, we looked it up. Twice.</strong> Collectr and TCGplayer, averaged. Both numbers are on every item.</dd></div>
         <div class="min" hidden><dt>I only need one box.</dt><dd><strong>Rahim doesn't start the car for less than <span class="amount"></span>.</strong> Minimum order <span class="amount"></span>. Hand back anything you don't want when it gets there.</dd></div>
+        <div><dt>Why is that a California number?</dt><dd><strong>The area code says California. The driver says St. Pete.</strong></dd></div>
         <div><dt>Let me talk to someone else.</dt><dd><strong>Sales rep, driver and complaints department: same guy.</strong> So you only have to explain it once. <a class="tel" href="tel:+16504846374">(650) 484-6374</a></dd></div>
       </dl>
     </section>
@@ -589,6 +595,7 @@ function renderPanel() {
   const p = portfolios[active];
   document.body.classList.toggle('sold-out', !p);
   $('have').hidden = $('stock-h').hidden = !p; // "in stock" is said only once there are products on the page
+  $('rates').hidden = portfolios.length < 2; // said only when both tabs are there
   $('effect').hidden = !p || !SHOW_PRICE;
   $('asof').hidden = !p;
   if (!p) {
@@ -625,7 +632,7 @@ function renderLanded() {
   $('joke').textContent = JOKES[day(rows[0].it) % JOKES.length];
   $('strip').replaceChildren(...rows.map(({ p, i, it }) => {
     const b = el('button', { className: 'new ' + hue(p.label), type: 'button' }, thumb(it), el('span', { className: 'what', textContent: it.name }), ' ',
-      SHOW_PRICE ? el('b', { textContent: money(it.price) }) : '', ' ', el('span', { textContent: 'Landed ' + localTime(it.landed + ' 17:00 UTC') }));
+      SHOW_PRICE ? el('b', { textContent: money(it.price) }) : '', ' ', el('small', { textContent: p.label + ' of market' }), ' ', el('span', { textContent: 'Landed ' + localTime(it.landed + ' 17:00 UTC') }));
     if (shown && !shown.includes(it.productId)) b.prepend(el('span', { className: 'tag', textContent: 'New to you' }), ' ');
     b.onclick = () => {
       openList(i);
