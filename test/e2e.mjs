@@ -485,11 +485,15 @@ console.log('Review order: gone while the order is on screen, back at the produc
 
 // Back after Review order: the same place among the products, with the focus on the button; Forward: the order; one more Back leaves the store.
 page = await open();
+const outside = dev.base + '/snapshot.json'; // a page before the store: Firefox keeps no entry for the empty first one
+await page.goto(outside);
+await page.goto(dev.base + '/');
+await page.locator('.row').first().waitFor();
 const toOrder = page.getByRole('link', { name: 'Review order' }); // `review` above belongs to an earlier page
 const shows = (state, where) => toOrder.waitFor({ state, timeout: 3000 }).catch(() => assert.fail(`Review order should be ${state} ${where}`));
 await page.locator('.row').nth(7).evaluate((e) => e.scrollIntoView({ block: 'center' }));
 await pick(page, 7, 1);
-const place = () => page.evaluate(() => { const p = document.querySelector('#page').getBoundingClientRect(), at = (s) => document.querySelector(s).getBoundingClientRect(); return { path: location.pathname + location.hash, scroll: document.querySelector('#page').scrollTop, orderTop: Math.round(at('#order').top - p.top), focus: document.activeElement.id, entries: history.length }; });
+const place = () => page.evaluate(() => { const p = document.querySelector('#page').getBoundingClientRect(), at = (s) => document.querySelector(s).getBoundingClientRect(); return { path: location.pathname + location.hash, scroll: Math.round(document.querySelector('#page').scrollTop), orderTop: Math.round(at('#order').top - p.top), focus: document.activeElement.id, entries: history.length }; });
 const reaches = (hash) => page.waitForFunction((h) => location.hash === h, hash);
 const started = await place();
 await toOrder.click();
@@ -504,22 +508,48 @@ assert.deepEqual(await place(), { ...started, focus: 'review', entries: started.
 await page.goForward();
 await reaches('#order');
 assert.deepEqual([(await place()).orderTop, await page.locator('#cart li').count()], [8, 1], 'Forward leads to the order again');
-// Pressed twice, with a walk back up to the products in between: still one entry, so one Back.
-await page.locator('.row').nth(3).evaluate((e) => e.scrollIntoView());
-await shows('visible', 'back at the products by hand');
-await toOrder.click();
-await shows('hidden', 'at the order again');
-assert.equal((await place()).entries, started.entries + 1);
+// Pressed again at the order, after a walk back up to the products by hand: still one entry, and Back leads to the place of the last press.
+const again = async (n) => {
+  await page.locator('.row').nth(n).evaluate((e) => e.scrollIntoView());
+  await shows('visible', 'back at the products by hand');
+  const { scroll } = await place();
+  await toOrder.click();
+  await shows('hidden', 'at the order again');
+  assert.deepEqual([(await place()).path, (await place()).entries], ['/#order', started.entries + 1]);
+  return scroll;
+};
+const second = await again(3);
+assert.notEqual(second, started.scroll);
+await page.goBack();
+await reaches('');
+assert.equal((await place()).scroll, second, 'Back after a second press');
+await page.goForward();
+await reaches('#order');
+const third = await again(12);
 // A reload at the order keeps the picks, and Back from there still leads to the place among the products.
-await page.reload();
+await Promise.all([page.waitForEvent('load'), page.evaluate(() => { setTimeout(() => location.reload(), 0); })]); // as a person does: page.reload() adds a history entry in Firefox
 await page.locator('.row').first().waitFor();
 assert.deepEqual([(await place()).path, await page.locator('#cart li').count()], ['/#order', 1]);
 await page.goBack();
 await reaches('');
-assert.equal((await place()).scroll, started.scroll, 'Back after a reload at the order');
+assert.equal((await place()).scroll, third, 'Back after a reload at the order');
 await page.goBack();
-assert.equal(page.url(), 'about:blank', 'one Back from the products leaves the store');
+assert.equal(page.url(), outside, 'one Back from the products leaves the store');
 console.log('Back after Review order: the same place among the products, also after a reload at the order; Forward: the order; no extra step');
+// Back and Forward on Order sent, with an order longer than the window: the screen stays at its top, with the focus on its heading.
+page = await open({ before: (context) => context.route('**/api/order', (route) => route.fulfill({ json: { ok: true } })) });
+for (let n = 0; n < 8; n++) await pick(page, n, 1);
+await page.getByRole('link', { name: 'Review order' }).click();
+await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
+await page.locator('#go').click();
+await page.locator('#thanks').waitFor({ state: 'visible' });
+const sentScreen = () => page.evaluate(() => { const p = document.querySelector('#page'); return [p.scrollTop, p.scrollHeight > p.clientHeight, document.activeElement.id, document.querySelector('#bar').hidden]; });
+for (const [move, hash] of [[null, '#order'], ['goBack', ''], ['goForward', '#order']]) {
+  if (move) await page[move]();
+  await reaches(hash);
+  assert.deepEqual(await sentScreen(), [0, true, 'thanks-h', true], 'Order sent after ' + (move || 'sending'));
+}
+console.log('Back and Forward on Order sent: nothing moves');
 
 // Phones of 390 and 320 px: nothing is wider than the window, and the bar begins where the page ends.
 for (const width of [390, 320]) {
@@ -743,6 +773,87 @@ for (const x of MINIMUMS) {
   asIs.stop();
   console.log(`the project as it is, minimum ${dollars(MINIMUM)}: an order of ${total} went through`);
 }
+
+// ---- just landed: what came in during the last 7 Tampa days, newest first ----
+const tampa = (ago) => new Date(Date.parse(new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' })) - ago * 864e5).toISOString().slice(0, 10);
+const landedOn = (day) => 'Landed ' + new Date(day + 'T12:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+// The fixed stock with a productId on every row and these days, by product name; `out`: sold out.
+const withDays = (days, out = []) => ({ ...FIXED, portfolios: FIXED.portfolios.map((p) => ({ ...p, items: p.items.map((i) => ({ ...i, productId: p.name + i.name, landed: days[i.name.trim()] ?? null, qty: out.includes(i.name) ? 0 : i.qty })) })) });
+const LANDED = { 'Test Box 5': tampa(0), 'Test Tin 2': tampa(1), 'Test Box 3': tampa(2), 'Test Box 20': tampa(7) };
+const NOT_SHOWN = { 'Test Box 6': tampa(8), 'Test Box 7': null, 'Test Box 8': new Date().toDateString(), 'Test Box 9': tampa(-1), 'Test Box sold out': tampa(0), Dash: tampa(0), Zero: tampa(0) };
+let stockNow = withDays({ ...LANDED, ...NOT_SHOWN });
+const openLanded = (more, options) => open({ ...options, before: async (context) => { await context.route('**/snapshot.json', (route) => route.fulfill({ json: stockNow })); await more?.(context); } });
+const strip = () => page.locator('#strip button').allInnerTexts().then((all) => all.map((t) => t.replace(/\s+/g, ' ').trim()));
+const tagged = () => page.locator('#strip li').filter({ has: page.locator('.tag') }).locator('.what').allInnerTexts();
+const reload = async () => { await page.reload(); await page.locator('.row').first().waitFor(); };
+
+page = await open(); // no product has the field
+assert.equal(await page.locator('#landed').isVisible(), false, 'no landed field, no section');
+
+page = await openLanded();
+assert.ok(await page.getByRole('heading', { level: 2, name: 'Just landed' }).isVisible());
+const eachOn = async (tab, name) => { await page.getByRole('tab').nth(tab).click(); return (await page.locator('.row').filter({ has: page.getByText(name, { exact: true }) }).locator('.price').innerText()).match(/\$[\d,]+\.\d\d/)[0]; };
+const wantStrip = [];
+for (const [name, day] of Object.entries(LANDED)) wantStrip.push(`${name} ${await eachOn(name.includes('Tin') ? 1 : 0, name)} ${landedOn(day)}`);
+assert.deepEqual(await strip(), wantStrip, 'newest first, each with its price and day; nothing old, undated, later than today, sold out or without a price');
+assert.deepEqual(await tagged(), [], 'a first visit has no "New to you"');
+const jokes = await page.evaluate(() => JOKES), jokeOf = (day) => jokes[(Date.parse(day) / 864e5) % jokes.length];
+assert.equal(await page.locator('#joke').innerText(), jokeOf(tampa(0)));
+
+// A tap: the right list, the whole card in view, the focus on its plus; Enter picks it. First the other list, then one far down the first.
+await page.getByRole('tab').nth(0).click();
+const landsOn = () => page.evaluate(() => { const e = document.activeElement, row = e.closest('.row')?.getBoundingClientRect(), p = document.querySelector('#page').getBoundingClientRect(); return [document.querySelector('.tab[aria-selected=true] .t').textContent, e.getAttribute('aria-label'), !!row && row.top >= p.top && row.bottom <= p.bottom]; });
+for (const [name, tab] of [['Test Tin 2', '85% of market'], ['Test Box 20', '80% of market']]) {
+  await page.locator('#strip button').filter({ hasText: name }).click();
+  assert.deepEqual(await landsOn(), [tab, 'One more ' + name, true], 'a tap on ' + name);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#cart .n').filter({ hasText: name }).count(), 1, 'Enter picks ' + name);
+}
+// All of it picked: plus is off, so the focus is on minus.
+for (let i = 0; i < 2; i++) { await page.locator('#strip button').filter({ hasText: 'Test Tin 2' }).click(); await page.keyboard.press('Enter'); }
+await page.locator('#strip button').filter({ hasText: 'Test Tin 2' }).click();
+assert.deepEqual(await landsOn(), ['85% of market', 'One less Test Tin 2', true]);
+
+// "New to you": on what came since the last visit, once; not again on a product that was sold out in between.
+stockNow = withDays({ ...LANDED, ...NOT_SHOWN, 'Test Box 10': tampa(0) }, ['Test Box 10']);
+await reload();
+assert.deepEqual(await tagged(), []);
+stockNow = withDays({ ...LANDED, ...NOT_SHOWN, 'Test Box 10': tampa(0) });
+for (const item of stockNow.portfolios[0].items) if (item.name === 'Test Box 10') item.productId = 'never seen';
+await reload();
+assert.deepEqual(await tagged(), ['Test Box 10'], '"New to you" on the one that came since the last visit');
+const full = stockNow;
+for (const [what, stock] of [['the next visit', full], ['a visit while it is sold out', withDays({ ...LANDED, ...NOT_SHOWN }, ['Test Box 10'])], ['the visit after that', full]]) {
+  stockNow = stock;
+  await reload();
+  assert.deepEqual(await tagged(), [], what);
+}
+// Something else in the storage: no tag, and the list is kept again.
+await page.evaluate(() => localStorage.setItem('shown', '{"a":1}'));
+await reload();
+assert.deepEqual([await tagged(), await page.evaluate(() => JSON.parse(localStorage.getItem('shown')).includes('never seen'))], [[], true]);
+// Storage blocked: the section without tags, also on the second visit, and the store works.
+page = await openLanded((context) => context.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } })));
+for (let i = 0; i < 2; i++) {
+  assert.deepEqual([(await strip()).length, await tagged(), await page.locator('.row').count()], [5, [], FIRST.length]);
+  if (!i) await reload();
+}
+
+// The joke goes with the newest day.
+stockNow = withDays({ 'Test Box 3': tampa(2) });
+page = await openLanded();
+assert.deepEqual([(await strip()).length, await page.locator('#joke').innerText()], [1, jokeOf(tampa(2))]);
+// The day is the one in Tampa: at 9:30 PM there it is tomorrow in UTC.
+stockNow = withDays({ 'Test Box 3': '2026-12-12', 'Test Box 5': '2026-12-11', 'Test Box 7': '2026-12-20', 'Test Box 20': '2026-12-19' });
+page = await openLanded((context) => context.clock.setFixedTime(new Date('2026-12-20T02:30:00Z')));
+assert.deepEqual(await page.locator('#strip .what').allInnerTexts(), ['Test Box 20', 'Test Box 3'], 'the last 7 days in Tampa');
+// Phones: the strip scrolls by itself, the page does not get wider.
+stockNow = full;
+for (const width of [390, 320]) {
+  page = await openLanded(undefined, { viewport: { width, height: 568 } });
+  assert.deepEqual(await page.evaluate(() => { const p = document.querySelector('#page'), s = document.querySelector('#strip'); return [document.documentElement.scrollWidth - innerWidth, p.scrollWidth - p.clientWidth, s.scrollWidth > s.clientWidth]; }), [0, 0, true], width + ' px');
+}
+console.log('just landed: ' + wantStrip.join(' | '));
 
 // ---- run 13: the real site/snapshot.json, as the daily job last wrote it: the page loads it and shows each list in stock, with no page error ----
 const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));

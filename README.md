@@ -2,7 +2,7 @@
 
 The order page for Pokemon products and its order-mail function, as one Cloudflare Pages project.
 
-- `site/index.html`: the page, edited by hand here (it is the source; its `ORDER_ENDPOINT` is `/api/order`). `site/snapshot.json`: products, stock and market prices. The page fetches it and the function imports it, so one deploy serves both from the same file.
+- `site/index.html`: the page, edited by hand here (it is the source; its `ORDER_ENDPOINT` is `/api/order`). `site/snapshot.json`: products, stock and market prices. The page fetches it and the function imports it, so one deploy serves both from the same file. The daily job writes `landed` on each product, the Tampa day it was in stock for the first time ever (`YYYY-MM-DD`) or null, and the page shows the last 7 days under "Just landed".
 - `site/fonts/`: the three fonts of the page (Yellowtail, League Gothic, Jost), cut down to Latin characters, each with its licence file.
 - `functions/api/order.js`: `POST /api/order`. Checks the order against the snapshot, computes the prices itself, refuses an order under the minimum (`MINIMUM`, in whole dollars, the same in the page; while the whole stock is worth less, an order of the whole stock passes), mails the order to the owner and, when the buyer gave an email, a plain-text confirmation to the buyer. Mail goes out by SMTP with TLS from the first byte.
 - `schema.sql`: the D1 table behind the limits (5 orders per IP per hour, 3 per buyer email per day, 100 per day in total).

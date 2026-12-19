@@ -61,8 +61,19 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .no { fill: #4a5878; }
 .sold-out .no { fill: #ff9d8a; }
 
-/* Wall: the lists */
+/* Wall: what landed lately, then the lists */
 .wall { background: var(--stucco); padding-top: 12px; padding-bottom: 48px; }
+.landed { margin-bottom: 22px; }
+.joke { margin-top: 2px; font-size: 18px; font-weight: 600; line-height: 1.3; text-wrap: balance; }
+/* The strip scrolls sideways, to the edge of the window; the padding leaves room for the focus ring */
+.strip { display: flex; gap: 10px; margin: 4px calc(0px - var(--gutter)) 0; padding: 6px var(--gutter) 8px; overflow-x: auto; }
+.strip li { flex: 1 0 138px; max-width: 190px; display: flex; }
+.new { position: relative; width: 100%; display: flex; flex-direction: column; padding: 10px; border: 0; border-radius: 6px; background: var(--white); text-align: left; font-size: 15px; line-height: 1.2; }
+.new .thumb { height: 92px; margin-bottom: 8px; }
+.new .what { font-weight: 600; margin-bottom: auto; overflow-wrap: anywhere; }
+.new b { margin-top: 6px; color: var(--c); font-size: 20px; font-variant-numeric: tabular-nums; }
+.new .tag { position: absolute; left: 0; top: 8px; padding: 2px 8px; border-radius: 0 4px 4px 0; background: var(--sun); font-weight: 700; font-size: 14px; }
+@media (hover: hover) { .new:hover { box-shadow: 0 0 0 3px var(--ink); } }
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tab { position: relative; min-height: 56px; padding: 6px 14px; border: 3px solid var(--c); border-radius: 10px; background: var(--white); color: var(--c); text-align: left; line-height: 1.15; }
 .tab .t { display: block; font-weight: 700; font-size: 19px; }
@@ -256,6 +267,11 @@ form .btn { min-height: 58px; font-size: 21px; }
 <main>
   <section class="wall" aria-label="Products in stock">
     <div class="wrap">
+      <section class="landed" id="landed" aria-labelledby="landed-h" hidden>
+        <h2 id="landed-h">Just landed</h2>
+        <p class="joke" id="joke"></p>
+        <ul class="strip" id="strip"></ul>
+      </section>
       <h2 class="sr" id="stock-h" hidden>In stock now</h2>
       <div class="lists" id="lists">
         <div class="tabs" role="tablist" aria-label="Price lists" id="tabs" hidden></div>
@@ -352,6 +368,16 @@ const PORTFOLIOS = [
 ];
 const SHOW_PRICE = true;    // false hides every price
 const MINIMUM = 500;        // whole dollars, the smallest order; the order function has the same and checks it again
+const LANDED_DAYS = 7;      // a product stays under "Just landed" this long after its day
+// One joke per landing day, in turn. Each has to be literally true for any stock, one product or thirty.
+const JOKES = [
+  'New stock. Same staff: one guy.',
+  'The stock changes. The terms are still net zero days.',
+  "New stock. You still can't pay online.",
+  'The stock is new. The answer about 50% is not.',
+  'While you were trying everyone else, we got new stock.',
+  'New stock has checked in. Checkout is cash or Zelle.',
+];
 const ORDER_ENDPOINT = '/api/order';  // URL of the order function: accepts the JSON below and answers 200 { "ok": true }
 
 // The one place that decides how an order reaches Rahim. Swap the body to change the delivery method.
@@ -493,12 +519,15 @@ function stepper(it, where, onpaint) {
   return { box: el('div', { className: 'step' }, minus, input, plus), input, cap, paint };
 }
 
+function thumb(it) {
+  if (!it.image) return el('div', { className: 'thumb' });
+  const img = el('img', { className: 'thumb', src: it.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' });
+  img.onerror = () => img.replaceWith(el('div', { className: 'thumb' }));
+  return img;
+}
+
 function card(p, it, first) {
-  const img = it.image
-    ? el('img', { className: 'thumb', src: it.image, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' })
-    : el('div', { className: 'thumb' });
-  if (it.image) img.onerror = () => img.replaceWith(el('div', { className: 'thumb' }));
-  const row = el('li', { className: 'row ' + hue(p.label) + (it.price >= 1000 ? ' long' : '') }, img, el('h3', { className: 'name', textContent: it.name }));
+  const row = el('li', { className: 'row ' + hue(p.label) + (it.price >= 1000 ? ' long' : '') }, thumb(it), el('h3', { className: 'name', textContent: it.name }));
   const { box, cap, paint } = stepper(it, '', () => row.classList.toggle('picked', it.picked > 0));
   const line = (label, value) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: money(value) }));
   const foot = el('div', { className: 'foot' });
@@ -539,6 +568,33 @@ function renderPanel() {
     b.onclick = () => { openList(i); $('lists').scrollIntoView(); $('tabs').children[i].focus({ preventScroll: true }); };
     $('panel').append(b);
   });
+}
+
+// What landed in the last LANDED_DAYS days, newest first; a tap leads to the product in its list. `landed` is written by the daily job: the Tampa day a
+// product was in stock for the first time ever, null for the rest. Nothing landed lately: no section.
+function renderLanded() {
+  const day = (it) => (/^\d{4}-\d\d-\d\d$/.test(it.landed) ? Date.parse(it.landed) / 864e5 : NaN), today = Date.parse(new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' })) / 864e5; // sv-SE writes a day as 2026-12-19
+  const rows = portfolios.flatMap((p, i) => p.items.filter((it) => today - day(it) >= 0 && today - day(it) <= LANDED_DAYS).map((it) => ({ p, i, it }))).sort((a, b) => day(b.it) - day(a.it));
+  // The products this browser has been shown, also those sold out since, kept on the device only. None kept, as on a first visit or with storage blocked: no tag.
+  let shown = null;
+  try { shown = JSON.parse(localStorage.getItem('shown')); } catch {}
+  if (!Array.isArray(shown)) shown = null;
+  try { localStorage.setItem('shown', JSON.stringify([...new Set([...(shown || []), ...portfolios.flatMap((p) => p.items.map((it) => it.productId))])])); } catch {}
+  $('landed').hidden = !rows.length;
+  if (!rows.length) return;
+  $('joke').textContent = JOKES[day(rows[0].it) % JOKES.length];
+  $('strip').replaceChildren(...rows.map(({ p, i, it }) => {
+    const b = el('button', { className: 'new ' + hue(p.label), type: 'button' }, thumb(it), el('span', { className: 'what', textContent: it.name }), ' ',
+      SHOW_PRICE ? el('b', { textContent: money(it.price) }) : '', ' ', el('span', { textContent: 'Landed ' + localTime(it.landed + ' 17:00 UTC') }));
+    if (shown && !shown.includes(it.productId)) b.prepend(el('span', { className: 'tag', textContent: 'New to you' }), ' ');
+    b.onclick = () => {
+      openList(i);
+      const row = $('panel').querySelectorAll('.row')[p.items.indexOf(it)];
+      row.scrollIntoView({ block: 'center' });
+      [...row.querySelectorAll('.step button:not(:disabled)')].pop().focus({ preventScroll: true }); // plus, or minus when all of it is picked
+    };
+    return el('li', {}, b);
+  }));
 }
 
 // Same arithmetic as the order function: whole cents per unit, times the quantity, then added up.
@@ -716,13 +772,16 @@ $('form').onsubmit = async (e) => {
 // The white edge above the heading does not count: there the buyer is still at the products or the rules. Without IntersectionObserver the button stays.
 if (window.IntersectionObserver) new IntersectionObserver((all) => { $('review').style.visibility = all[all.length - 1].isIntersecting ? 'hidden' : ''; },
   { root: $('page') }).observe($('order').firstElementChild);
-// Back after Review order leads to the same place among the products. A browser restores the scrolling of the window only, and here #page scrolls,
-// so the place is kept with the history entry that is left. Forward leads to the order again.
-$('review').onclick = () => history.replaceState($('page').scrollTop, '');
-window.onpopstate = (e) => {
+// Back after Review order leads to the place of its last press among the products. A browser restores the scrolling of the window only, and here #page
+// scrolls, so the place is kept here, and in this browser tab for a reload at the order. Forward leads to the order again.
+let place = null;
+try { place = sessionStorage.getItem('place'); } catch {}
+$('review').onclick = () => { place = $('page').scrollTop; try { sessionStorage.setItem('place', place); } catch {} };
+window.onpopstate = () => {
+  if (!$('thanks').hidden) return $('thanks-h').focus({ preventScroll: true }); // Order sent stays as it is; WebKit drops the focus on the way
   if (location.hash === '#order') return $('order').scrollIntoView();
-  if (typeof e.state !== 'number') return;
-  $('page').scrollTop = e.state;
+  if (place == null) return;
+  $('page').scrollTop = place;
   $('review').style.visibility = ''; // the order is off the screen again; the focus goes back to the button that was pressed
   $('review').focus({ preventScroll: true });
 };
@@ -749,7 +808,7 @@ fetch('snapshot.json', { cache: 'no-cache' })
       return { ...want, items };
     }).filter((p) => p.items.length); // a list with no products gets no tab, so the first tab that opens has products
     loadPicks();
-    buildTabs(); renderTabs(); renderPanel(); renderCart();
+    buildTabs(); renderTabs(); renderPanel(); renderLanded(); renderCart();
   })
   .catch(() => $('status')?.classList.add('failed')); // once the list is on the page #status is gone
 </script>
