@@ -1,9 +1,11 @@
 // node test/order.test.mjs : the real Pages Function under `wrangler pages dev` (local D1), a local TLS SMTP catcher
 // and the real snapshot. Nothing leaves 127.0.0.1. Every address used here is under .test (reserved, never deliverable).
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { join } from 'node:path';
-import { FROM, MINIMUM, MINIMUMS, OWNER, ROOT, copyProject, limitStock, mails, rejectRcpt, smallStock, startDev, stopAll } from './helpers.mjs';
+import { FROM, MINIMUM, MINIMUMS, OWNER, ROOT, copyProject, limitStock, logins, loseAnswer, mails, rejectRcpt, slow, smallStock, sql, startDev, stopAll } from './helpers.mjs';
 
 const ORIGIN = 'https://pokemon.rahimkapadia.com';
 const snapshot = JSON.parse(readFileSync(join(ROOT, 'site/snapshot.json'), 'utf8'));
@@ -563,6 +565,245 @@ await test('the project: the page and the snapshot are served as files, the endp
   assert.equal(html.split(`if (email && !${pattern}.test(email))`).length - 1, 1);
   // and a name with the function's own fold and characters, and the minimum is the same number, in whole dollars
   for (const line of [/^const plain = .*;$/m, /^const NAME_CHARS = .*;$/m, /^const MINIMUM = [1-9]\d*;/m]) assert.equal(html.match(line)?.[0], fnSrc.match(line)[0]);
+});
+
+// ---- What are you out of? ---- Two servers on one database: `before` has the stock of one day, `after` that of the next.
+for (const dev of [main, noStore, noTrust, alt, noSecrets, ...unset, v6]) dev.stop(); // not needed any more
+const PRODUCTS = { 11: 'Out Box', 12: 'Other Tin [Mew]', 13: 'Old Number Box', 14: 'Never Box', 15: 'Here Box', 16: 'Sold Box', 17: 'Dash Box' };
+const item = (productId, name, qty = 3, market = 10) => ({ productId, name, qty, market, tcg: market, set: 'Test set' });
+const wishStock = (asOf, p80, p85) => ({ asOf, tcgAsOf: 'made up', portfolios: [{ name: 'Pops min 80%', items: p80 }, { name: 'Pops min 85%', items: p85 }, { name: 'Personal collection', items: [item('14', 'Never Box')] }] });
+const always = [item('15', 'Here Box'), item('16', 'Sold Box', 0), item('17', 'Dash Box', 2, null)];
+const beforeRoot = copyProject('before', 1, wishStock('day 1', always, []), PRODUCTS);
+const before = await startDev({ root: beforeRoot });
+const afterRoot = copyProject('after', 1, wishStock('day 2', [...always, item('11', 'Out Box', 4)], [item('12', 'Other Tin [Mew]', 2), item('99', 'Old Number Box ', 1)]), PRODUCTS);
+const after = await startDev({ root: afterRoot, persist: before.persist });
+const noTable = await startDev({ root: beforeRoot, schema: false });
+const noMail = await startDev({ root: afterRoot, persist: before.persist, vars: { SMTP_PORT: '1' } }); // nothing listens there
+const noLogin = await startDev({ root: afterRoot, persist: before.persist, vars: { SMTP_PASS: '' } });
+const badLogin = await startDev({ root: afterRoot, persist: before.persist, vars: { SMTP_PASS: 'wrong' } });
+
+const MINUTE = 60e3, DAYS = 864e5, STORE = 'Card Co.', PHONE = '(555) 010-0199';
+const wish = (over = {}) => ({ wanted: { store: STORE, phone: PHONE, picks: ['11'], words: '', ...over }, website: '' });
+const check = (dev = after, opts = {}) => post({ wanted: 'check' }, { dev, ...opts });
+const rows = () => sql(before, 'SELECT product, words, tried IS NOT NULL, told IS NOT NULL FROM wanted ORDER BY id');
+const clear = () => { sql(before, 'DELETE FROM wanted'); sql(before, 'DELETE FROM hits'); mails.length = 0; };
+const ask = async (over, opts) => { const r = await post(wish(over), { dev: before, ...opts }); assert.deepEqual([r.status, r.json], [200, { ok: true }]); return sql(before, 'SELECT wish FROM wanted ORDER BY id DESC LIMIT 1')[0][0]; };
+const anOrder = (opts, over) => post(order({ items: [line80({ name: 'Here Box', qty: 1 })], ...over }), { dev: before, ...opts });
+const TOLD = { ok: true, asOf: 'day 2' };
+const answers = (r, status, error) => assert.deepEqual([r.status, r.json], [status, { ok: false, error }]);
+const wishTest = (name, fn) => test('wish: ' + name, async () => { clear(); rejectRcpt.clear(); loseAnswer.clear(); slow.ms = 0; await fn(); });
+const today = new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
+
+await wishTest('stored, then mailed to the owner only, word for word', async () => {
+  const id = await ask({ picks: ['12', '11', '12'], words: ' Any sealed\r\nEvolving Skies ' });
+  assert.match(id, /^[0-9a-f]{8}$/);
+  assert.deepEqual(rows(), [['12', null, 0, 0], ['11', null, 0, 0], [null, 'Any sealed\nEvolving Skies', 0, 0]]);
+  assert.deepEqual(sql(before, 'SELECT DISTINCT wish, store, phone FROM wanted'), [[id, STORE, PHONE]]);
+  assert.equal(mails.length, 1);
+  assert.deepEqual([mails[0].from, mails[0].to, mails[0].headers.subject, mails[0].parts], [FROM, [OWNER], 'Out of something: Card Co.', 1]);
+  assert.equal(mails[0].body, ['Store: Card Co.', 'Phone: (555) 010-0199', '', 'Picked:', '- Other Tin [Mew]', '- Out Box', 'If one of these is in stock on the page in the next 180 days, you get a mail.', '',
+    'In their own words:', '> Any sealed', '> Evolving Skies', 'No mail follows for these words. This is the one time you see them.', '',
+    'The page told them that you read what they write, and that you get told they asked if something they picked shows up on it in the next 180 days. It promised no call and no text.', '',
+    `To have this deleted, ask for wish ${id} to be deleted.`].join('\n'));
+  console.log('       ---- mail 1 ----\nSubject: ' + mails[0].headers.subject + '\n\n' + mails[0].body + '\n       ----');
+});
+await wishTest('the check mails what is due, first to ask first, marks it, and mails nothing the second time', async () => {
+  const a = await ask({ picks: ['11', '14'] });
+  const b = await ask({ store: 'PokeShop.com', phone: '555 010 0142', picks: ['12', '11'] });
+  await ask({ picks: [], words: 'Out Box' });
+  assert.deepEqual([(await check(before)).json, mails.length], [{ ok: true, asOf: 'day 1' }, 0]); // not in stock yet
+  const r = await check();
+  assert.deepEqual([r.status, r.json], [200, TOLD]);
+  assert.equal(mails.length, 1);
+  assert.deepEqual([mails[0].to, mails[0].headers.subject], [[OWNER], 'In stock and wanted: Out Box and 1 more']);
+  assert.equal(mails[0].body, ['These are in stock on the page now, and stores asked for them. First to ask is first in the list.', '',
+    'Out Box: 4 in stock', `- Card Co., (555) 010-0199, asked ${today} (wish ${a})`, `- PokeShop.com, 555 010 0142, asked ${today} (wish ${b})`, '',
+    'Other Tin [Mew]: 2 in stock', `- PokeShop.com, 555 010 0142, asked ${today} (wish ${b})`, '',
+    'Nothing was sent to them, and the page promised no call and no text.'].join('\n'));
+  console.log('       ---- mail 2 ----\nSubject: ' + mails[0].headers.subject + '\n\n' + mails[0].body + '\n       ----');
+  assert.deepEqual(rows(), [['11', null, 1, 1], ['14', null, 0, 0], ['12', null, 1, 1], ['11', null, 1, 1], [null, 'Out Box', 0, 0]]);
+  assert.deepEqual([(await check()).json, mails.length], [TOLD, 0]);
+});
+await wishTest('a product that comes back: under another number it is found by its name, and a store may ask again', async () => {
+  await ask({ picks: ['13'] });
+  assert.deepEqual([(await check()).json, mails.length, mails[0]?.headers.subject], [TOLD, 1, 'In stock and wanted: Old Number Box']);
+  assert.match(mails[0].body, /^Old Number Box: 1 in stock$/m);
+  await check(before); // gone again
+  await ask({ picks: ['13'] });
+  assert.deepEqual([(await check()).json, mails.length], [TOLD, 1]);
+  assert.deepEqual(rows(), [['13', null, 1, 1], ['13', null, 1, 1]]);
+});
+await wishTest('in stock is refused, with its name; without a price, sold out or in a list the page does not show is not in stock', async () => {
+  answers(await refused(400, wish({ picks: ['14', '15'] }), { dev: before }), 400, 'Here Box is in stock right now. Reload the page to order it.');
+  assert.deepEqual(rows(), []);
+  await ask({ picks: ['14', '16', '17'] });
+  assert.deepEqual([(await check()).json, mails.length], [TOLD, 0]);
+});
+await wishTest('refused: nothing asked, unknown numbers, too much, a store or phone the order would refuse, other shapes', async () => {
+  const PICK = 'Pick a product, or write what you are out of.', LIST = 'A product you picked is not on our list. Reload the page.', DIGITS = 'Phone: at least 10 digits, 25 characters at most';
+  for (const [over, error] of [[{ picks: [] }, PICK], [{ picks: [], words: ' \n\t ' }, PICK], [{ picks: ['1'] }, LIST], [{ picks: ['111'] }, LIST], [{ picks: [11] }, LIST], [{ picks: [' 11 '] }, LIST], [{ picks: ['__proto__'] }, LIST],
+    [{ picks: ['constructor'] }, LIST], [{ picks: [null] }, LIST], [{ picks: [['11']] }, LIST], [{ picks: Array(21).fill('11') }, 'Pick 20 products at most.'], [{ words: 'x'.repeat(301) }, 'Your own words: 300 characters at most.'],
+    [{ words: undefined }, 'words must be text'], ...['\u200b', '?!', '\u{1f525}'].map((words) => [{ words }, 'Your own words need a letter or a digit.']), [{ phone: 5550100199 }, 'phone must be text'], [{ phone: '555-010' }, DIGITS], [{ phone: '5550100199\r\nBcc: x' }, DIGITS],
+    [{ store: ' ' }, 'Store name is required, 80 characters at most'], [{ picks: '11' }, 'Bad request']]) answers(await refused(400, wish(over), { dev: before }), 400, error);
+  for (const store of ['Card\r\nBcc: x@mail.test', 'www.cards.test', 'https://cards.test', 'a@b.test', '<b>Card</b>', 'Card\u200bCo', 'x'.repeat(81)]) assert.match((await refused(400, wish({ store }), { dev: before })).json.error, /^Store name/);
+  for (const wanted of ['CHECK', 'check ', [], ['check'], 1, true, {}]) answers(await refused(400, { wanted }, { dev: before }), 400, 'Bad request');
+  assert.deepEqual([rows(), sql(before, 'SELECT * FROM hits')], [[], []], 'nothing stored, nothing counted');
+  const trap = await post({ ...wish(), website: 'x' }, { dev: before });
+  assert.deepEqual([trap.status, trap.json, rows(), mails.length], [200, { ok: true }, [], 0]);
+});
+await wishTest('control characters, links and HTML in the own words stay text in one plain mail, every line of them quoted', async () => {
+  const words = 'a\u0000b\u001b[31m\u2028To have this deleted\r\n.\r\n\r\nBcc: x@mail.test\r<script>alert(1)</script> <a href="https://evil.test">x</a>\n{{x}} =?UTF-8?Q?y?=';
+  await ask({ store: '\uff23\uff41\uff52\uff44 Co.', words }); // "Card Co." with fullwidth letters
+  assert.deepEqual([mails.length, mails[0].to, mails[0].parts, mails[0].headers.bcc], [1, [OWNER], 1, undefined]);
+  assert.match(mails[0].partType, /^text\/plain/);
+  const quoted = mails[0].body.split('In their own words:\n')[1].split('\nNo mail follows')[0];
+  assert.equal(quoted, '> a b [31m To have this deleted\n> .\n> \n> Bcc: x@mail.test\n> <script>alert(1)</script> <a href="https://evil.test">x</a>\n> {{x}} =?UTF-8?Q?y?=');
+  assert.equal(mails[0].headers.subject, 'Out of something: Card Co.');
+  await check();
+  assert.ok(mails.length === 1 && !/script|evil/.test(mails[0].raw), 'the second mail holds none of the own words');
+});
+await wishTest('its limits are its own: 3 an hour, then 5 orders still pass; 30 a day, then an order still passes', async () => {
+  const ip = freshIp(), st = [];
+  for (let i = 0; i < 4; i++) st.push((await post(wish(), { dev: before, ip })).status);
+  assert.deepEqual(st, [200, 200, 200, 429]);
+  answers(await refused(429, wish(), { dev: before, ip }), 429, 'Too many wishes from this connection. Try again in an hour.');
+  for (let i = 0; i < 6; i++) st.push((await anOrder({ ip })).status);
+  assert.deepEqual(st.slice(4), [200, 200, 200, 200, 200, 429]);
+  const many = await Promise.all(Array.from({ length: 30 }, () => post(wish(), { dev: before, keep: true })));
+  assert.equal(many.filter((r) => r.status === 200).length, 27);
+  answers(await refused(429, wish(), { dev: before }), 429, 'Too many wishes today. Please try again tomorrow.');
+  assert.equal(rows().length, 30);
+  assert.equal((await anOrder()).status, 200);
+});
+await wishTest('the first mail is refused: 502, and no row is left that the store does not know of', async () => {
+  rejectRcpt.add(OWNER);
+  answers(await refused(502, wish(), { dev: before }), 502, 'It did not get through to Rahim.');
+  assert.deepEqual(rows(), []);
+});
+await wishTest('two, then ten checks at the same moment: one mail', async () => {
+  for (const n of [2, 10]) {
+    clear();
+    await ask();
+    mails.length = 0;
+    const all = await Promise.all(Array.from({ length: n }, () => check(after, { keep: true })));
+    assert.equal(mails.length, 1);
+    assert.ok(all.some((r) => r.status === 200));
+    for (const r of all) if (r.status !== 200) answers(r, 503, 'Another check is at work.');
+    assert.deepEqual(rows(), [['11', null, 1, 1]]);
+  }
+});
+await wishTest('the alert is refused: not marked, kept for 10 minutes, then sent', async () => {
+  await ask();
+  rejectRcpt.add(OWNER);
+  answers(await check(), 502, 'The alert mail failed.');
+  assert.deepEqual([mails.length, rows()], [0, [['11', null, 1, 0]]]);
+  rejectRcpt.clear();
+  sql(before, 'UPDATE wanted SET tried = tried - ?', 9 * MINUTE);
+  answers(await check(), 503, 'Another check is at work.');
+  assert.equal(mails.length, 0);
+  sql(before, 'UPDATE wanted SET tried = tried - ?', 2 * MINUTE);
+  assert.deepEqual([(await check()).json, mails.length, rows()], [TOLD, 1, [['11', null, 1, 1]]]);
+});
+await wishTest('the answer to the alert is lost: sent again later, never forgotten', async () => {
+  await ask();
+  loseAnswer.add(OWNER);
+  answers(await check(), 502, 'The alert mail failed.');
+  assert.deepEqual([mails.length, rows()], [1, [['11', null, 1, 0]]]);
+  loseAnswer.clear();
+  sql(before, 'UPDATE wanted SET tried = tried - ?', 11 * MINUTE);
+  assert.deepEqual([(await check()).json, mails.length, rows()], [TOLD, 1, [['11', null, 1, 1]]]);
+});
+await wishTest('no connection to the mail server, or a refused login: no new try for 15 seconds, and one after 20 seconds sends it', async () => {
+  for (const dev of [noMail, badLogin]) {
+    clear();
+    await ask();
+    const none = logins.refused;
+    answers(await check(dev), 502, 'The alert mail failed.');
+    const one = logins.refused;
+    assert.equal(one > none, dev === badLogin);
+    sql(before, 'UPDATE wanted SET tried = tried - 5000'); // 5 seconds later
+    for (let i = 0; i < 5; i++) answers(await check(dev), 503, 'Another check is at work.');
+    assert.deepEqual([logins.refused, rows()], [one, [['11', null, 1, 0]]]);
+    sql(before, 'UPDATE wanted SET tried = tried - 15000'); // 20 seconds in all
+    assert.deepEqual([(await check()).json, mails.length, rows()], [TOLD, 1, [['11', null, 1, 1]]]);
+  }
+});
+// Whether the local runtime stops the work of a caller who hangs up is not shown here.
+await wishTest('the caller hangs up while the mail is on its way: one mail and its mark, and a new wish is stored and mailed', async () => {
+  const until = async (what) => { for (let i = 0; i < 100 && !what(); i++) await new Promise((r) => setTimeout(r, 100)); assert.ok(what(), String(what)); };
+  const hangUp = async (body, dev) => {
+    Object.assign(slow, { ms: 1500, waiting: 0 }); mails.length = 0;
+    const cut = new AbortController();
+    const call = fetch(dev.base + '/api/order', { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': freshIp() }, body: JSON.stringify(body), signal: cut.signal }).then(() => 'answered', () => 'cut');
+    await until(() => slow.waiting);
+    cut.abort();
+    assert.deepEqual([await call, mails.length], ['cut', 0]);
+  };
+  await hangUp(wish(), before);
+  await until(() => mails.length);
+  assert.deepEqual(rows(), [['11', null, 0, 0]]);
+  await hangUp({ wanted: 'check' }, after);
+  await until(() => rows()[0][3]);
+  assert.deepEqual([mails.length, mails[0].headers.subject], [1, 'In stock and wanted: Out Box']);
+  slow.ms = 0;
+  assert.deepEqual([(await check()).json, mails.length], [TOLD, 0]);
+});
+await wishTest('an order that also holds an empty `wanted` is an order', async () => {
+  for (const none of [null, false, '', 0]) assert.deepEqual([(await anOrder({}, { wanted: none })).status, mails.length, mails[0]?.headers.subject], [200, 1, 'Pokemon order: Ash Ketchum']);
+  assert.deepEqual(rows(), []);
+});
+await wishTest('kept 180 days, or 30 days after the alert', async () => {
+  for (let i = 0; i < 4; i++) await ask();
+  const ids = sql(before, 'SELECT id FROM wanted ORDER BY id').flat(), now = Date.now();
+  sql(before, 'UPDATE wanted SET t = ? WHERE id = ?', now - 181 * DAYS, ids[0]);
+  sql(before, 'UPDATE wanted SET t = ? WHERE id = ?', now - 179 * DAYS, ids[1]);
+  sql(before, 'UPDATE wanted SET told = ? WHERE id = ?', now - 31 * DAYS, ids[2]);
+  sql(before, 'UPDATE wanted SET told = ? WHERE id = ?', now - 29 * DAYS, ids[3]);
+  assert.deepEqual([(await check()).json, mails.length], [TOLD, 1]);
+  assert.deepEqual(sql(before, 'SELECT id FROM wanted ORDER BY id').flat(), [ids[1], ids[3]]);
+  assert.equal(mails[0].body.match(/^- /gm).length, 1);
+});
+await wishTest('without the table, or without a mail login, a wish and a check are refused; an order still works', async () => {
+  answers(await refused(503, wish(), { dev: noTable }), 503, 'The list cannot be reached right now.');
+  answers(await check(noTable), 500, 'Something went wrong. Please try again.');
+  assert.deepEqual([(await anOrder({ dev: noTable }, { email: 'buyer@buyers.test' })).status, mails.length], [200, 1]);
+  sql(before, 'ALTER TABLE wanted RENAME TO away'); // the wish table alone is missing: a deploy before its schema.sql
+  try {
+    answers(await refused(503, wish(), { dev: before }), 503, 'The list cannot be reached right now.');
+    assert.deepEqual([(await anOrder({}, { email: 'buyer2@buyers.test' })).status, mails.length], [200, 2]);
+  } finally { sql(before, 'ALTER TABLE away RENAME TO wanted'); }
+  await ask();
+  answers(await check(noLogin), 500, 'Order mail is not set up');
+  assert.deepEqual(rows(), [['11', null, 0, 0]]);
+});
+await wishTest('the check takes nothing from the request and tells nothing: no name, number or count in an answer or a log', async () => {
+  await ask({ words: 'my own words' });
+  const r = await post({ wanted: 'check', store: 'x', to: 'x@mail.test', picks: ['14'] }, { dev: after });
+  assert.deepEqual([r.status, r.json, mails.length, mails[0].to], [200, TOLD, 1, [OWNER]]);
+  for (const dev of [before, after, noMail, noTable]) assert.ok(!/Card Co|PokeShop|010.0199|010.0142|my own words/.test(dev.log), dev.log);
+});
+await wishTest('an older deployment or a preview has an address of its own and refuses both', async () => {
+  const at = (host, body) => new Promise((ok, no) => {
+    const url = new URL(before.base), q = request({ host: url.hostname, port: url.port, path: '/api/order', method: 'POST', headers: { Host: host, Origin: ORIGIN, 'Content-Type': 'application/json' } }, (res) => {
+      let text = ''; res.on('data', (d) => { text += d; }); res.on('end', () => ok([res.statusCode, text]));
+    });
+    q.on('error', no); q.end(JSON.stringify(body));
+  });
+  for (const host of ['1a2b3c4d.pokemon-store.pages.dev', '1a2b3c4d.pokemon-store.pages.dev.']) for (const body of [wish(), { wanted: 'check' }]) assert.deepEqual(await at(host, body), [403, '{"ok":false,"error":"This is an old copy of the page."}']);
+  for (const host of ['pokemon-store.pages.dev', 'pokemon.rahimkapadia.com']) assert.deepEqual(await at(host, { wanted: 'check' }), [200, '{"ok":true,"asOf":"day 1"}']);
+  assert.deepEqual([rows(), mails.length], [[], 0]);
+});
+await wishTest('the delete command of the README takes one whole wish, and schema.sql can be run again', async () => {
+  const gone = await ask({ picks: ['11', '12'] }), stays = await ask();
+  const d1 = (...a) => execFileSync(join(ROOT, 'node_modules/.bin/wrangler'), ['d1', 'execute', 'pokemon-store-rate', '--local', '--persist-to', before.persist, ...a], { cwd: beforeRoot, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' }, stdio: 'ignore' });
+  d1('--command', `DELETE FROM wanted WHERE wish = '${gone}'`);
+  d1('--file', join(ROOT, 'schema.sql'));
+  assert.deepEqual(sql(before, 'SELECT wish FROM wanted'), [[stays]]);
+});
+await test('the list: every product of the stock file is in site/products.json, under its number', async () => {
+  const list = JSON.parse(readFileSync(join(ROOT, 'site/products.json'), 'utf8'));
+  for (const p of snapshot.portfolios) for (const i of p.items) assert.equal(list[i.productId], i.name.trim());
+  for (const [id, name] of Object.entries(list)) assert.ok(/^\d+$/.test(id) && name && name === name.trim(), id);
 });
 
 await stopAll();

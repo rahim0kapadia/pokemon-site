@@ -122,8 +122,8 @@ div.thumb { background: #eef0f4; border-radius: 4px; }
 .step input { width: 100%; height: 44px; border: 0; border-left: 2px solid var(--ink); border-right: 2px solid var(--ink); border-radius: 0; text-align: center; font-weight: 700; font-size: 18px; padding: 0; background: none; -moz-appearance: textfield; appearance: textfield; }
 .step input::-webkit-outer-spin-button, .step input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .cap { grid-column: 1 / -1; font-size: 15px; font-weight: 600; color: var(--red); text-align: right; }
-.other { margin-top: 16px; width: 100%; min-height: 52px; border: 3px solid var(--ink); border-radius: 10px; background: none; font-weight: 600; }
-@media (hover: hover) { .other:hover { background: var(--white); } }
+.other, .ask { margin-top: 16px; width: 100%; min-height: 52px; border: 3px solid var(--ink); border-radius: 10px; background: none; font-weight: 600; }
+@media (hover: hover) { .other:hover, .ask:hover { background: var(--white); } }
 
 /* House rules: the enamel board by the pool */
 .board { margin-top: 44px; background: var(--white); border: 5px solid var(--ink); border-radius: 14px; padding: 20px 18px 22px; }
@@ -161,6 +161,17 @@ label + .err { margin-top: -8px; }
 form .btn { min-height: 58px; font-size: 21px; }
 .btn:disabled { background: #d5d9e2; cursor: default; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+/* What are you out of? */
+.wanted { background: var(--stucco); padding-top: 40px; padding-bottom: 44px; }
+.wanted .wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.wanted p, .wanted li { margin-top: 8px; }
+.card { padding: 20px 18px 22px; background: var(--white); border-radius: 6px; }
+summary { min-height: 48px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 8px; font-weight: 600; cursor: pointer; }
+#past { max-height: 320px; margin-top: 6px; overflow-y: auto; }
+#past label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 12px; line-height: 1.2; }
+#past input { width: 22px; min-height: 22px; margin: 0; flex: none; accent-color: var(--ink); }
+#wish-sent { font-weight: 600; }
 
 /* Pool: complaints and footer */
 .pool { background: var(--teal); color: var(--white); padding-bottom: 36px; }
@@ -220,9 +231,9 @@ form .btn { min-height: 58px; font-size: 21px; }
   .mkt { max-width: none; font-size: 14px; }
   .step { grid-template-columns: 48px 1fr 48px; }
   .cart .step { grid-template-columns: 44px 48px 44px; }
-  .other { width: auto; padding: 0 28px; }
+  .other, .ask { width: auto; padding: 0 28px; }
   .board { padding: 28px 36px 32px; }
-  .order .wrap { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 72px; }
+  .order .wrap, .wanted .wrap { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 72px; }
   .cart li { grid-template-columns: minmax(0, 1fr) auto 110px; }
   .cart .n { grid-column: auto; margin-bottom: 0; }
   .thanks .cart li { grid-template-columns: minmax(0, 1fr) auto; }
@@ -282,6 +293,7 @@ form .btn { min-height: 58px; font-size: 21px; }
       <div role="tabpanel" id="panel">
         <p class="empty" id="status"><span class="loading">Loading the product list…</span><span class="late">The list is not loading. Reload the page, or call Rahim at <a class="tel" href="tel:+16504846374">(650) 484-6374</a> to ask what is in stock.</span></p>
       </div>
+      <button class="ask" id="ask" type="button" hidden>Not here? Tell us what you're out of</button>
 
       <div class="board">
         <h2>House rules</h2>
@@ -319,6 +331,34 @@ form .btn { min-height: 58px; font-size: 21px; }
         <p class="err" id="err" role="alert" hidden></p>
         <button class="btn" id="go" type="submit">Send order</button>
       </form>
+    </div>
+  </section>
+
+  <section class="wanted" id="wanted" aria-labelledby="wanted-h" hidden>
+    <div class="wrap">
+      <div>
+        <h2 id="wanted-h" tabindex="-1">What are you out of?</h2>
+        <p class="joke">Tell us what your distributor didn't send. We'll try not to be smug.</p>
+        <p>Pick a product, and if it shows up on this page in the next 180 days, Rahim gets told you asked. Write one, and Rahim reads it himself.</p>
+        <p>This is not an order, and nothing is set aside for you. No emails either: this form doesn't even ask for one.</p>
+      </div>
+      <div class="card">
+        <form id="wish" novalidate>
+          <details id="past-box"><summary>Pick from what we have had before<span id="past-count" role="status"></span></summary><div id="past"></div></details>
+          <label>Not on that list? <span>Write it here</span> <textarea name="words" rows="2" maxlength="300"></textarea></label>
+          <label>Which store? <input type="text" name="store" autocomplete="organization" required maxlength="80"></label>
+          <label>Phone number <input type="tel" name="phone" autocomplete="tel" inputmode="tel" required maxlength="25"></label>
+          <div class="hp" id="wish-hp" aria-hidden="true"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+          <p class="err" id="wish-err" role="alert" hidden></p>
+          <button class="btn" id="wish-go" type="submit">Put us on the list</button>
+        </form>
+        <div id="wish-done" hidden>
+          <h3 id="wish-done-h" tabindex="-1">Sent to Rahim.</h3>
+          <div id="wish-picked"><p>If one of these shows up on this page in the next 180 days, he gets told you asked:</p><ul id="wish-sent"></ul></div>
+          <p id="wish-words">What you wrote, he reads himself. Only picks are watched for.</p>
+          <p>Want off the list? Call Rahim at <a class="tel" href="tel:+16504846374">(650) 484-6374</a>.</p>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -707,15 +747,18 @@ function emailWords(s) {
 // A refused field: the reason under it and by Send order, and the label, the field and the reason at the top of the window.
 const viewHeight = () => (window.visualViewport ? visualViewport.height : innerHeight);
 let heightBefore = 0; // the visible height when a field was refused; 0 when there is no keyboard to wait for
-const showField = () => $('form').querySelector('[aria-invalid]').closest('label').scrollIntoView({ behavior: 'instant' });
+const showField = () => document.activeElement.closest('label').scrollIntoView({ behavior: 'instant' });
+function markField(field, reason) {
+  field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', reason);
+  heightBefore = viewHeight();
+  field.focus({ preventScroll: true });
+  showField();
+}
 function failField(field, label, words) {
   fail(label + ': ' + words);
   $('field-err').textContent = words; $('field-err').hidden = false;
   field.closest('label').after($('field-err'));
-  field.setAttribute('aria-invalid', 'true'); field.setAttribute('aria-describedby', 'field-err');
-  heightBefore = viewHeight();
-  field.focus({ preventScroll: true });
-  showField();
+  markField(field, 'field-err');
 }
 function clearFail() {
   $('err').hidden = $('field-err').hidden = true;
@@ -768,6 +811,52 @@ $('form').onsubmit = async (e) => {
   clearPicks(); // last: when the cursor leaves a quantity field above, its change event saves the picks again
 };
 
+// ---- What are you out of? ---- Shown only once products.json is here: number -> name of every product ever published, written by the daily job.
+function loadPast() {
+  fetch('products.json', { cache: 'no-cache' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }).then((all) => {
+    const here = new Set(portfolios.flatMap((p) => p.items.flatMap((i) => [i.productId, i.name])));
+    const past = [...new Map(Object.entries(all).map(([id, name]) => [name, id]))].filter(([name, id]) => !here.has(id) && !here.has(name)).sort(([a], [b]) => a.localeCompare(b));
+    // ponytail: one list to scroll through; a search field when it is past about 80 products
+    $('past').replaceChildren(...past.map(([name, value]) => el('label', {}, el('input', { type: 'checkbox', name: 'pick', value }), el('span', { textContent: name }))));
+    $('past-box').hidden = !past.length;
+    $('wanted').hidden = $('ask').hidden = false;
+  }).catch(() => {}); // the store works without it
+}
+$('ask').onclick = () => { $('wanted').scrollIntoView(); $('wanted-h').focus({ preventScroll: true }); };
+const wishPicks = () => [...$('past').querySelectorAll(':checked')];
+function wishFail(words, field) {
+  $('wish-err').textContent = words; $('wish-err').hidden = false;
+  (field ? field.closest('label') : $('wish-hp')).after($('wish-err'));
+  if (field) markField(field, 'wish-err');
+}
+function wishClear() {
+  $('wish-err').hidden = true;
+  const field = $('wish').querySelector('[aria-invalid]');
+  if (field) { field.removeAttribute('aria-invalid'); field.removeAttribute('aria-describedby'); }
+}
+$('wish').oninput = (e) => {
+  $('past-count').textContent = wishPicks().length ? ' (' + wishPicks().length + ' picked)' : '';
+  if (e.target.matches('[aria-invalid]') || !$('wish').querySelector('[aria-invalid]')) wishClear();
+};
+$('wish').onsubmit = async (e) => {
+  e.preventDefault();
+  wishClear();
+  const f = e.target.elements, store = f.store.value.trim(), phone = f.phone.value.trim(), words = f.words.value.trim(), picks = wishPicks();
+  if (!picks.length && !words) return wishFail('Pick a product, or write what you are out of.');
+  if (!store || !nameOk(store, true)) return wishFail(nameWords(store, true), f.store);
+  if (phone.replace(/\D/g, '').length < 10) return wishFail(phone ? phoneWords(phone) : 'Please enter your phone number with area code.', f.phone);
+  $('wish-go').disabled = true; $('wish-go').textContent = 'Sending…';
+  try {
+    await sendOrder({ wanted: { store, phone, picks: picks.map((b) => b.value), words }, website: f.website.value });
+  } catch (x) {
+    $('wish-go').disabled = false; $('wish-go').textContent = 'Put us on the list';
+    return wishFail('This was not sent. ' + (x.shown || 'Check your connection and send it again.').replace(/\.?$/, '.') + ' Or call Rahim at (650) 484-6374.');
+  }
+  $('wish-sent').replaceChildren(...picks.map((b) => el('li', { textContent: b.nextSibling.textContent })));
+  $('wish-picked').hidden = !picks.length; $('wish-words').hidden = !words;
+  $('wish').hidden = true; $('wish-done').hidden = false; $('wish-done-h').focus();
+};
+
 // While any of the order is on screen, from its heading to Send order, the bar has no button that leads to it: hidden, not taken out, so nothing moves.
 // The white edge above the heading does not count: there the buyer is still at the products or the rules. Without IntersectionObserver the button stays.
 if (window.IntersectionObserver) new IntersectionObserver((all) => { $('review').style.visibility = all[all.length - 1].isIntersecting ? 'hidden' : ''; },
@@ -809,7 +898,7 @@ fetch('snapshot.json', { cache: 'no-cache' })
       return { ...want, items };
     }).filter((p) => p.items.length); // a list with no products gets no tab, so the first tab that opens has products
     loadPicks();
-    buildTabs(); renderTabs(); renderPanel(); renderLanded(); renderCart();
+    buildTabs(); renderTabs(); renderPanel(); renderLanded(); renderCart(); loadPast();
   })
   .catch(() => $('status')?.classList.add('failed')); // once the list is on the page #status is gone
 </script>

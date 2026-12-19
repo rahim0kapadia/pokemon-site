@@ -865,6 +865,131 @@ for (const width of [390, 320]) {
 }
 console.log('just landed: ' + wantStrip.join(' | '));
 
+// ---- run 14: "What are you out of?": from the button under the list to the owner's two mails; hidden without its list ----
+const OUT = { 1: 'Test Box 1', 2: 'Test Box sold out', ...Object.fromEntries(Array.from({ length: 24 }, (_, k) => [100 + k, `Gone Box ${String.fromCharCode(88 - k)}`])), 200: 'Gone Collection With A Very Long Name That Has To Break (Store Exclusive) [Somebody]', 201: 'Gone <b>Tin</b>' };
+const wanted = await startDev({ root: copyProject('wanted', 1, FIXED, OUT) });
+const later = structuredClone(FIXED);
+later.portfolios[1].items.push({ productId: '200', ...product(OUT[200], 2, 20, 20) });
+const nextDay = await startDev({ root: copyProject('wanted-next', 1, later, OUT), persist: wanted.persist });
+const sideways = (page) => page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.getElementById('page').scrollWidth - document.getElementById('page').clientWidth, document.getElementById('past').scrollWidth - document.getElementById('past').clientWidth].map((n) => Math.max(0, n)));
+// The whole section in one picture: in a window taller than it, then back.
+const picture = async (page, state) => {
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width, height: 1400 });
+  await page.locator('#wanted').screenshot({ path: join(SHOTS, `wanted-${width}-${state}.png`) });
+  await page.setViewportSize({ width, height });
+};
+for (const [n, [width, height]] of [[390, 844], [320, 640], [1280, 900]].entries()) {
+  mails.length = 0; posts.length = 0;
+  page = await open({ base: wanted.base, viewport: { width, height }, extraHTTPHeaders: { 'CF-Connecting-IP': '198.18.14.' + (n + 1) } });
+  await page.locator('#wanted').waitFor({ state: 'visible' });
+  await pick(page, 1, 1); // an order in progress
+  await page.locator('#form [name=name]').fill('Mary');
+  const bar = await barText(page), entries = await page.evaluate(() => history.length);
+  const ask = page.getByRole('button', { name: "Not here? Tell us what you're out of" });
+  await ask.click();
+  assert.deepEqual(await page.evaluate(() => [document.activeElement.id, Math.abs(document.getElementById('wanted').getBoundingClientRect().top - 8) <= 1, location.hash, history.length]), ['wanted-h', true, '', entries]); // 8: the page's scroll-padding; 1 px for rounding
+  const intro = (await page.locator('#wanted .wrap > div').first().innerText()).replace(/\s+/g, ' ');
+  assert.equal(intro, "What are you out of? Tell us what your distributor didn't send. We'll try not to be smug. Pick a product, and if it shows up on this page in the next 180 days, Rahim gets told you asked. Write one, and Rahim reads it himself. This is not an order, and nothing is set aside for you. No emails either: this form doesn't even ask for one.");
+  assert.deepEqual(await page.locator('#wish label').filter({ visible: true }).evaluateAll((all) => all.filter((l) => !l.closest('.hp, #past')).map((l) => l.innerText.trim())), ['Not on that list? Write it here', 'Which store?', 'Phone number']);
+  assert.ok(!/calls? |texts? you|call or text/i.test(intro), 'a promise to call');
+  assert.deepEqual(await sideways(page), [0, 0, 0]);
+  await picture(page, 'closed');
+
+  // The list: closed at first, only what is not in stock, by name; nothing of a name is read as HTML.
+  const box = page.getByRole('checkbox', { name: 'Gone Box B', exact: true }), summary = page.locator('#wish summary');
+  assert.equal(await box.isVisible(), false);
+  await summary.focus(); await page.keyboard.press('Enter');
+  const names = await page.locator('#past label').allInnerTexts();
+  assert.deepEqual(names, Object.values(OUT).filter((x) => x !== 'Test Box 1').sort((a, b) => a.localeCompare(b)));
+  assert.equal(await page.locator('#past b').count(), 0);
+  assert.deepEqual(await page.locator('#past').evaluate((e) => [e.clientHeight <= 320, e.scrollHeight > e.clientHeight, Math.min(...[...e.children].map((l) => l.getBoundingClientRect().height)) >= 44]), [true, true, true]);
+  assert.ok((await summary.boundingBox()).height >= 48);
+
+  // Refused on the page: nothing asked, then each field, with the keyboard of a phone open. Nothing is sent.
+  const go = page.getByRole('button', { name: 'Put us on the list' }), err = page.locator('#wish-err');
+  await go.click();
+  assert.equal(await err.innerText(), 'Pick a product, or write what you are out of.');
+  await box.check();
+  await page.getByRole('checkbox', { name: OUT[200], exact: true }).check();
+  assert.deepEqual([await err.isVisible(), (await summary.innerText()).trim()], [false, 'Pick from what we have had before (2 picked)']);
+  await picture(page, 'open');
+  assert.deepEqual(await sideways(page), [0, 0, 0]);
+  for (const [key, value, words, right] of [['store', '', 'Please enter your store name.', 'Card Co.'], ['store', 'www.cards.test', 'Please write it without https:// or www., like this: PokeShop.com.', 'Card Co.'],
+    ['phone', '', 'Please enter your phone number with area code.', '(555) 010-0199'], ['phone', '010-0199', 'Please enter the whole number with area code, at least 10 digits. This one has 7.', '(555) 010-0199']]) {
+    const field = page.locator(`#wish [name=${key}]`);
+    await field.fill(value);
+    await go.click();
+    assert.deepEqual([await err.innerText(), await field.evaluate((e) => [e === document.activeElement, e.getAttribute('aria-invalid'), e.getAttribute('aria-describedby'), e.closest('label').nextElementSibling.id])], [words, [true, 'true', 'wish-err', 'wish-err']]);
+    await page.setViewportSize({ width, height: 400 });
+    await page.waitForFunction((k) => {
+      const l = document.querySelector(`#wish [name=${k}]`).closest('label');
+      return innerHeight === 400 && l.getBoundingClientRect().top >= 0 && l.nextElementSibling.getBoundingClientRect().bottom <= document.getElementById('bar').getBoundingClientRect().top;
+    }, key, { timeout: 5000 }).catch(() => assert.fail(key + ' of the wish: not in view with the keyboard open'));
+    await page.setViewportSize({ width, height });
+    await field.fill(right);
+    assert.deepEqual([await err.isVisible(), await field.getAttribute('aria-invalid')], [false, null]);
+  }
+  assert.deepEqual([posts.length, await page.locator('#form [aria-invalid]').count(), await page.locator('#err').isVisible()], [0, 0, false]);
+
+  // Refused by the function: its reason, and everything typed stays.
+  await page.route('**/api/order', (route) => route.fulfill({ status: 429, json: { ok: false, error: 'Too many wishes today. Please try again tomorrow.' } }), { times: 1 });
+  await go.click();
+  await err.waitFor({ state: 'visible' });
+  assert.equal(await err.innerText(), 'This was not sent. Too many wishes today. Please try again tomorrow. Or call Rahim at (650) 484-6374.');
+  await page.route('**/api/order', (route) => route.abort(), { times: 1 });
+  await go.click();
+  await page.waitForFunction(() => /connection/.test(document.getElementById('wish-err').textContent));
+  assert.equal(await err.innerText(), 'This was not sent. Check your connection and send it again. Or call Rahim at (650) 484-6374.');
+  assert.deepEqual([await page.locator('#past :checked').count(), await page.locator('#wish [name=store]').inputValue(), await go.isEnabled()], [2, 'Card Co.', true]);
+
+  // Sent, to the real function.
+  if (n !== 1) await page.locator('#wish [name=words]').fill('Any sealed <i>Evolving Skies</i>');
+  await go.click();
+  await page.locator('#wish-done').waitFor({ state: 'visible' });
+  // textContent: WebKit's innerText leaves out the space before a phone link.
+  const done = await page.locator('#wish-done').locator('h3, p, li').filter({ visible: true }).evaluateAll((all) => all.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
+  assert.deepEqual(done, ['Sent to Rahim.', 'If one of these shows up on this page in the next 180 days, he gets told you asked:', 'Gone Box B', OUT[200],
+    ...(n !== 1 ? ['What you wrote, he reads himself. Only picks are watched for.'] : []), 'Want off the list? Call Rahim at (650) 484-6374.']);
+  assert.deepEqual([await page.locator('#wish').isVisible(), await page.evaluate(() => document.activeElement.id), await sideways(page)], [false, 'wish-done-h', [0, 0, 0]]);
+  await picture(page, 'sent');
+  assert.deepEqual([mails.length, mails[0].to, mails[0].headers.subject], [1, [OWNER], 'Out of something: Card Co.']);
+  assert.ok(mails[0].body.includes(`\nPicked:\n- Gone Box B\n- ${OUT[200]}\n`) && mails[0].body.includes('\n> Any sealed <i>Evolving Skies</i>\n') === (n !== 1), mails[0].body);
+  // The order in progress is as it was, and Back after Review order leads back to the products.
+  assert.deepEqual([await barText(page), await page.locator('#form [name=name]').inputValue()], [bar, 'Mary']);
+  await page.locator('.row').nth(3).scrollIntoViewIfNeeded();
+  const at = () => page.evaluate(() => Math.round(document.getElementById('page').scrollTop)), was = await at();
+  await page.getByRole('link', { name: 'Review order' }).click();
+  await page.waitForFunction(() => location.hash === '#order' && Math.abs(document.getElementById('order').getBoundingClientRect().top) < 10);
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === '');
+  await page.waitForFunction((y) => Math.abs(document.getElementById('page').scrollTop - y) < 2, was, { timeout: 5000 }).catch(async () => assert.fail(`Back after Review order: at ${await at()}, not ${was}`));
+  await page.context().close();
+  console.log(`wish at ${width} px: ${done.join(' | ')}`);
+}
+// The next day one of the picks is in stock: one mail to the owner with the three stores, and the page no longer offers it.
+mails.length = 0;
+const told = () => fetch(nextDay.base + '/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: nextDay.base }, body: '{"wanted":"check"}' }).then((r) => r.json());
+assert.deepEqual([await told(), await told()], Array(2).fill({ ok: true, asOf: FIXED.asOf }));
+assert.deepEqual([mails.length, mails[0].headers.subject, mails[0].body.match(/^- Card Co\., \(555\) 010-0199, asked /gm).length], [1, 'In stock and wanted: ' + OUT[200], 3]);
+page = await open({ base: nextDay.base });
+await page.locator('#wanted').waitFor({ state: 'visible' });
+assert.equal(await page.locator('#past label').filter({ hasText: OUT[200] }).count(), 0);
+await page.context().close();
+// No list (gone, a page in its place, or not the right kind), or no stock file: no section and no button, and the store works as before.
+const noWish = async (page) => assert.deepEqual([await page.locator('#wanted').isVisible(), await page.locator('#ask').isVisible(), /out of/i.test(await page.locator('#page').innerText())], [false, false, false]);
+for (const answer of [{ status: 404, body: 'no' }, { status: 200, contentType: 'text/html', body: '<!doctype html>' }, { status: 200, json: null }, { status: 200, json: { 1: 2, 2: 3 } }, null]) {
+  page = await open({ base: wanted.base, before: (c) => c.route('**/products.json', (r) => (answer ? r.fulfill(answer) : r.abort())) });
+  await pick(page, 1, 1);
+  await noWish(page);
+  await page.context().close();
+}
+page = await open({ base: wanted.base, wait: '.failed', before: (c) => c.route('**/snapshot.json', (r) => r.abort()) });
+await noWish(page);
+await page.context().close();
+console.log('wish: no section and no button without products.json or without the stock file');
+wanted.stop(); nextDay.stop();
+
 // ---- run 13: the real site/snapshot.json, as the daily job last wrote it: the page loads it and shows each list in stock, with no page error ----
 const REAL = JSON.parse(readFileSync(join(ROOT, 'site', 'snapshot.json'), 'utf8'));
 const norm = (s) => String(s).trim().toLowerCase(); // how the page matches a list name

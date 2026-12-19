@@ -1,9 +1,12 @@
-// POST /api/order : mails the order to the owner and, when the buyer gave an email, a confirmation to the buyer.
+// POST /api/order : mails the order to the owner and, when the buyer gave an email, a confirmation to the buyer. With `wanted` in the
+// body it is no order but a wish, or the check for wishes that are in stock now; both mail the owner only.
 // Public endpoint that sends mail from the owner's domain to a caller-supplied address, so: nothing the client
 // sends reaches the buyer's mail at all: it holds fixed lines and products, stock and prices from the snapshot.
 import { WorkerMailer } from 'worker-mailer';
 // The same file the page fetches. One deploy publishes both, so page and function cannot disagree.
 import snapshot from '../../site/snapshot.json';
+// Number -> name of every product ever published, for "What are you out of?". Public, like the stock file.
+import PRODUCTS from '../../site/products.json';
 
 // The page is served by the same Pages project, so a request from the function's own origin (the project's
 // pages.dev address before the domain points here) is allowed too; see `allowed` below.
@@ -16,6 +19,9 @@ const MAX_LINES = 60;
 const HOUR = 3600e3;
 const DAY = 24 * HOUR;
 const LIMITS = { ip: 5 /* per hour */, email: 3 /* per day */, all: 100 /* per day */ };
+const WISH_LIMITS = { ip: 3, email: 1 /* a wish has none */, all: 30 };
+const KEEP = 180 * DAY, KEEP_TOLD = 30 * DAY; // a wish; a wish whose alert was sent. The page says 180 days
+const LEASE = 10 * 60e3; // longer than the slowest mail: 10 s to connect and 10 answers of 15 s
 
 // Same arithmetic as the page (index.html averageOf / cent / priceOf). The one rounding: half-up, to whole cents.
 const num = (v) => (typeof v === 'number' && isFinite(v) ? v : null);
@@ -41,6 +47,10 @@ const STOCK = new Map(snapshot.portfolios.filter((p) => TABS[p.name]).map((p) =>
 // Everything that can be ordered, both lists.
 const ALL = [...STOCK].flatMap(([list, byName]) => [...byName.values()].filter((it) => it && it.qty > 0).map((it) => ({ qty: it.qty, cents: priceCents(it, TABS[list].rate) })));
 
+// What the page shows as in stock, for the wishes: by number, or by name when a product is back under another number.
+const HERE = snapshot.portfolios.filter((p) => TABS[p.name]).flatMap((p) => p.items.filter((i) => i.qty > 0 && priceCents(i, TABS[p.name].rate) > 0));
+const hereOf = (id) => HERE.filter((i) => i.productId === id || String(i.name).trim() === PRODUCTS[id]);
+
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 const clean = (s) => String(s).replace(new RegExp(CONTROL, 'g'), ' ').trim();
 // Mirrored in the page (site/index.html); the test checks the two patterns are the same text.
@@ -64,6 +74,11 @@ function nameRule(label, v, isStore = false) {
   if (!isStore && /\.\p{L}{2,}/u.test(s)) bad(label + ': no links or email addresses, and put a space after a period');
   return s;
 }
+function phoneRule(phone) {
+  if (phone.length > 25 || !/^[0-9 +().#x-]+$/.test(phone) || phone.replace(/\D/g, '').length < 10) bad('Phone: at least 10 digits, 25 characters at most');
+  return phone.trim();
+}
+const cleanText = (s) => s.replace(/\r\n?/g, '\n').replace(/[^\S\n]|[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim();
 // The usual cause of the two stock refusals: a page left open across the daily stock refresh.
 const CHANGED = 'The stock has changed since the page was opened: reload the page to see what is left.';
 
@@ -94,9 +109,7 @@ function validate(body) {
   const name = nameRule('Name', body.name);
   const storeName = 'store' in store ? nameRule('Store name', store.store, true) : null;
 
-  if (phone.length > 25 || !/^[0-9 +().#x-]+$/.test(phone) || phone.replace(/\D/g, '').length < 10) {
-    bad('Phone: at least 10 digits, 25 characters at most');
-  }
+  phoneRule(phone);
   if (email !== '' && (email.length > 120 || !EMAIL.test(email))) bad('Email is not a valid address');
   if (note.length > 500) bad('Note: 500 characters at most');
 
@@ -115,7 +128,7 @@ function validate(body) {
     return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate) };
   });
   checkMinimum(lines);
-  return { name, store: storeName, phone: phone.trim(), email, note: note.replace(/\r\n?/g, '\n').replace(/[^\S\n]|[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').trim(), lines };
+  return { name, store: storeName, phone: phone.trim(), email, note: cleanText(note), lines };
 }
 
 function orderLines(lines) {
@@ -153,25 +166,123 @@ const hash = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256
 // database, and the INSERT only happens while all three counts are under their limit, so requests arriving at
 // once cannot share a slot. A refused order counts nothing. Rows older than a day are deleted on the way.
 const COUNTS = `SELECT (SELECT COUNT(*) FROM hits WHERE k = ?1 AND t > ?3 - ${HOUR}) AS ip,
-  (SELECT COUNT(*) FROM hits WHERE k = 'all' AND t > ?3 - ${DAY}) AS total,
+  (SELECT COUNT(*) FROM hits WHERE k = ?4 AND t > ?3 - ${DAY}) AS total,
   (SELECT COUNT(*) FROM hits WHERE k = ?2 AND t > ?3 - ${DAY}) AS email`;
-async function countOrder(db, ip, email) {
+async function countOrder(db, ip, email, limits = LIMITS, kind = '', what = 'orders') {
   const now = Date.now();
-  const keys = ['ip-' + await hash(rateIp(ip)), email ? 'to-' + await hash(rateEmail(email)) : null, now];
+  const keys = [kind + 'ip-' + await hash(rateIp(ip)), email ? 'to-' + await hash(rateEmail(email)) : null, now, kind + 'all'];
   const [, seen, put] = await db.batch([
     db.prepare('DELETE FROM hits WHERE t <= ?1').bind(now - DAY),
     db.prepare(COUNTS).bind(...keys),
     db.prepare(`WITH c AS (${COUNTS}) INSERT INTO hits (k, t)
-      SELECT k, ?3 FROM (SELECT ?1 AS k UNION ALL SELECT 'all' UNION ALL SELECT ?2 WHERE ?2 IS NOT NULL), c
-      WHERE c.ip < ${LIMITS.ip} AND c.total < ${LIMITS.all} AND c.email < ${LIMITS.email}`).bind(...keys),
+      SELECT k, ?3 FROM (SELECT ?1 AS k UNION ALL SELECT ?4 UNION ALL SELECT ?2 WHERE ?2 IS NOT NULL), c
+      WHERE c.ip < ${limits.ip} AND c.total < ${limits.all} AND c.email < ${limits.email}`).bind(...keys),
   ]);
   if (put.meta.changes > 0) return;
   const c = seen.results[0];
-  throw new Refuse(429, c.ip >= LIMITS.ip ? 'Too many orders from this connection. Try again in an hour.'
-    : c.total >= LIMITS.all ? 'Too many orders today. Please try again tomorrow.' : 'Too many orders for this email today.');
+  throw new Refuse(429, c.ip >= limits.ip ? `Too many ${what} from this connection. Try again in an hour.`
+    : c.total >= limits.all ? `Too many ${what} today. Please try again tomorrow.` : 'Too many orders for this email today.');
 }
 
-export async function onRequest({ request, env }) {
+// ---- What are you out of? ----
+const needMail = (env) => { if (!env.SMTP_USER || !env.SMTP_PASS || !EMAIL.test(env.ORDER_TO || '')) throw new Refuse(500, 'Order mail is not set up'); };
+// TLS from the first byte, always (the library cannot require STARTTLS, so there is no other mode).
+const connect = (env) => WorkerMailer.connect({
+  host: env.SMTP_HOST || 'smtp.ionos.com', port: Number(env.SMTP_PORT) || 465, secure: true, startTls: false,
+  credentials: { username: env.SMTP_USER, password: env.SMTP_PASS }, authType: ['plain', 'login'],
+  socketTimeoutMs: 10e3, responseTimeoutMs: 15e3,
+});
+async function mailOwner(env, subject, lines) {
+  let mailer;
+  try {
+    mailer = await connect(env);
+    await mailer.send({ from: FROM, to: env.ORDER_TO, subject, text: lines.join('\n') });
+  } catch (e) { throw Object.assign(e, { unsent: !mailer }); // no connection: nothing went out. Later than that it may have
+  } finally { await mailer?.close().catch(() => {}); }
+}
+const dayOf = (t) => new Date(t).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
+
+function wishOf(w) {
+  if (!w || typeof w !== 'object' || !Array.isArray(w.picks)) bad('Bad request');
+  for (const field of ['store', 'phone', 'words']) if (typeof w[field] !== 'string') bad(field + ' must be text');
+  if (w.picks.length > 20) bad('Pick 20 products at most.');
+  if (w.words.length > 300) bad('Your own words: 300 characters at most.');
+  const picks = [...new Set(w.picks)], words = cleanText(w.words);
+  if (!picks.length && !words) bad('Pick a product, or write what you are out of.');
+  if (words && !/[\p{L}\p{Nd}]/u.test(words)) bad('Your own words need a letter or a digit.');
+  for (const id of picks) {
+    if (typeof id !== 'string' || !Object.hasOwn(PRODUCTS, id)) bad('A product you picked is not on our list. Reload the page.');
+    if (hereOf(id).length) bad(clean(PRODUCTS[id]) + ' is in stock right now. Reload the page to order it.');
+  }
+  return { store: nameRule('Store name', w.store, true), phone: phoneRule(w.phone), picks, words };
+}
+
+async function wanted(w, env, host, ip) {
+  // A deployment under an address of its own (an older one, a preview) has another stock file and the same database.
+  if (/^[^.]+\.[^.]+\.pages\.dev\.?$/.test(host)) throw new Refuse(403, 'This is an old copy of the page.');
+  needMail(env);
+  return w === 'check' ? tellWishes(env) : saveWish(wishOf(w), env, ip);
+}
+
+// Stored first, mailed second; the store reads "sent" only when both worked.
+async function saveWish({ store, phone, picks, words }, env, ip) {
+  const wish = crypto.randomUUID().slice(0, 8);
+  try {
+    await countOrder(env.DB, ip, '', WISH_LIMITS, 'wish-', 'wishes');
+    const put = env.DB.prepare('INSERT INTO wanted (wish, store, phone, product, words, t) VALUES (?1, ?2, ?3, ?4, ?5, ?6)');
+    await env.DB.batch([...picks.map((id) => [id, null]), ...(words ? [[null, words]] : [])].map((row) => put.bind(wish, store, phone, ...row, Date.now())));
+  } catch (e) {
+    if (e instanceof Refuse) throw e;
+    console.error('wish not stored:', e.message);
+    throw new Refuse(503, 'The list cannot be reached right now.');
+  }
+  try {
+    await mailOwner(env, 'Out of something: ' + store, ['Store: ' + store, 'Phone: ' + phone, '',
+      ...(picks.length ? ['Picked:', ...picks.map((id) => '- ' + clean(PRODUCTS[id])), 'If one of these is in stock on the page in the next 180 days, you get a mail.', ''] : []),
+      ...(words ? ['In their own words:', '> ' + words.replace(/\n/g, '\n> '), 'No mail follows for these words. This is the one time you see them.', ''] : []),
+      'The page told them that you read what they write, and that you get told they asked if something they picked shows up on it in the next 180 days. It promised no call and no text.', '',
+      'To have this deleted, ask for wish ' + wish + ' to be deleted.']);
+  } catch (e) {
+    console.error('wish mail failed:', e.message);
+    await env.DB.prepare('DELETE FROM wanted WHERE wish = ?1').bind(wish).run().catch(() => {}); // a row left behind raises an alert at most
+    throw new Refuse(502, 'It did not get through to Rahim.');
+  }
+}
+
+// Mails every wish whose product is in stock and that was not told yet. Anyone may call it, at any time and twice at once: it takes nothing from the
+// request and answers no detail, and one wish is taken by one check only. 200 means: no such wish is left untold.
+// `tried` is written before the mail and `told` after it. After a check that died between the two, or cannot tell whether its mail went out,
+// the first check past LEASE tries again: an alert can come twice. It is missed when its mail fails and the product is gone before that check.
+async function tellWishes(env) {
+  const db = env.DB, now = Date.now(), due = JSON.stringify(Object.keys(PRODUCTS).filter((id) => hereOf(id).length));
+  const DUE = 'told IS NULL AND product IN (SELECT value FROM json_each(?1))';
+  const [, took, mine] = await db.batch([
+    db.prepare('DELETE FROM wanted WHERE t <= ?1 OR told <= ?2').bind(now - KEEP, now - KEEP_TOLD),
+    db.prepare(`UPDATE wanted SET tried = ?2 WHERE ${DUE} AND (tried IS NULL OR tried <= ?3)`).bind(due, now, now - LEASE),
+    db.prepare('SELECT * FROM wanted WHERE tried = ?1 AND told IS NULL ORDER BY t, id').bind(now),
+  ]);
+  if (took.meta.changes > 0) {
+    const ids = [...new Set(mine.results.map((r) => r.product))];
+    try {
+      await mailOwner(env, 'In stock and wanted: ' + clean(PRODUCTS[ids[0]]) + (ids.length > 1 ? ` and ${ids.length - 1} more` : ''), [
+        'These are in stock on the page now, and stores asked for them. First to ask is first in the list.', '',
+        ...ids.flatMap((id) => [`${clean(PRODUCTS[id])}: ${hereOf(id).reduce((n, i) => n + i.qty, 0)} in stock`,
+          ...mine.results.filter((r) => r.product === id).map((r) => `- ${r.store}, ${r.phone}, asked ${dayOf(r.t)} (wish ${r.wish})`), '']),
+        'Nothing was sent to them, and the page promised no call and no text.']);
+    } catch (e) {
+      console.error('alert mail failed:', e.message);
+      // Nothing went out: free again after 15 s, in time for the job's second try after 20 s. Not at once: every check by anyone would be one more login.
+      if (e.unsent) await db.prepare('UPDATE wanted SET tried = ?2 WHERE tried = ?1 AND told IS NULL').bind(now, now - LEASE + 15e3).run().catch(() => {});
+      throw new Refuse(502, 'The alert mail failed.');
+    }
+    await db.prepare('UPDATE wanted SET told = ?2 WHERE tried = ?1 AND told IS NULL').bind(now, Date.now()).run();
+  }
+  if ((await db.prepare(`SELECT COUNT(*) AS n FROM wanted WHERE ${DUE}`).bind(due).first()).n) throw new Refuse(503, 'Another check is at work.');
+  return { asOf: snapshot.asOf };
+}
+
+export async function onRequest(context) {
+  const { request, env } = context;
   const origin = request.headers.get('origin');
   let own = null;
   try { own = new URL(request.url).origin; } catch {}
@@ -195,9 +306,16 @@ export async function onRequest({ request, env }) {
     // Honeypot: a filled "website" is a bot. It gets the same answer as a real order and nothing is sent.
     if (body && typeof body === 'object' && body.website !== undefined && body.website !== '') return json(200, { ok: true });
 
-    const order = validate(body);
-    if (!env.SMTP_USER || !env.SMTP_PASS || !EMAIL.test(env.ORDER_TO || '')) throw new Refuse(500, 'Order mail is not set up');
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+    if (body && typeof body === 'object' && body.wanted) {
+      const work = wanted(body.wanted, env, new URL(request.url).hostname, ip);
+      // Goes on when the caller hangs up, for up to 30 s more: enough for a usual mail and its mark, not for the slowest one (LEASE).
+      context.waitUntil(work.catch(() => {}));
+      return json(200, { ok: true, ...await work });
+    }
+
+    const order = validate(body);
+    needMail(env);
 
     // Rate limit. If the store cannot be reached the order still reaches the owner, but no mail goes to a caller-supplied address.
     let storeOk = true;
@@ -211,12 +329,7 @@ export async function onRequest({ request, env }) {
 
     const list = orderLines(order.lines);
     try {
-      // TLS from the first byte, always (the library cannot require STARTTLS, so there is no other mode). One connection for both mails.
-      mailer = await WorkerMailer.connect({
-        host: env.SMTP_HOST || 'smtp.ionos.com', port: Number(env.SMTP_PORT) || 465, secure: true, startTls: false,
-        credentials: { username: env.SMTP_USER, password: env.SMTP_PASS }, authType: ['plain', 'login'],
-        socketTimeoutMs: 10e3, responseTimeoutMs: 15e3,
-      });
+      mailer = await connect(env); // one connection for both mails
       await mailer.send({
         from: FROM, to: env.ORDER_TO, reply: order.email || undefined,
         subject: 'Pokemon order: ' + (order.store == null ? order.name : `${order.store} (${order.name})`),

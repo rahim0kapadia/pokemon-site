@@ -2,10 +2,11 @@
 // certificate made for the run) and `wrangler pages dev` instances with a fresh local D1 each.
 // Nothing leaves 127.0.0.1, and every address used in the tests is under .test (reserved, never deliverable).
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { SMTPServer } from 'smtp-server';
 
@@ -24,9 +25,9 @@ const MIN_LINE = /^const MINIMUM = (\d+);/m;
 export const MINIMUM = Number(readFileSync(join(ROOT, 'functions/api/order.js'), 'utf8').match(MIN_LINE)[1]);
 // The real amount first, then others, so that nothing holds for one number only.
 export const MINIMUMS = [...new Set([MINIMUM, 100, 500, 1000])];
-// A copy of the project with another minimum in the page and the function, and another snapshot when one is given. Tests about
+// A copy of the project with another minimum in the page and the function, and another snapshot and list of products when given. Tests about
 // anything else use a minimum of $1, so that their small orders stay as they are.
-export function copyProject(name, minimum, snapshot) {
+export function copyProject(name, minimum, snapshot, products) {
   const dir = join(TMP, name);
   mkdirSync(join(dir, 'functions/api'), { recursive: true });
   for (const f of ['site', 'wrangler.toml']) cpSync(join(ROOT, f), join(dir, f), { recursive: true });
@@ -36,6 +37,7 @@ export function copyProject(name, minimum, snapshot) {
     writeFileSync(join(dir, f), text.replace(MIN_LINE, `const MINIMUM = ${minimum};`));
   }
   if (snapshot) writeFileSync(join(dir, 'site/snapshot.json'), JSON.stringify(snapshot));
+  if (products) writeFileSync(join(dir, 'site/products.json'), JSON.stringify(products));
   return dir;
 }
 // Stock with prices made from the minimum `x`: Half is x/2, Under a cent less, Over a cent more. Dash has no price and Zero one of $0: not in the store.
@@ -54,6 +56,9 @@ execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyo
 // ---- SMTP catcher: TLS from the start, login required ----
 export const mails = [];
 export const rejectRcpt = new Set();
+export const logins = { refused: 0 };
+export const slow = { ms: 0, waiting: 0 }; // ms: how long the catcher takes over a recipient; waiting: how many it has been asked for
+export const loseAnswer = new Set(); // a mail to one of these arrives, and the sender is told that it failed
 const decodeQP = (s) => Buffer.from(s.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))), 'latin1').toString('utf8');
 const decodeWord = (s) => s.replace(/=\?UTF-8\?Q\?([^?]*)\?=/g, (m, q) => decodeQP(q.replace(/_/g, ' ')));
 function parse(raw, envelope) {
@@ -73,12 +78,12 @@ function parse(raw, envelope) {
 }
 const smtp = new SMTPServer({
   secure: true, key: readFileSync(KEY), cert: readFileSync(CERT), logger: false,
-  onAuth: (auth, session, cb) => (auth.username === USER && auth.password === PASS ? cb(null, { user: 1 }) : cb(new Error('bad login'))),
-  onRcptTo: (addr, session, cb) => cb(rejectRcpt.has(addr.address) ? new Error('recipient refused') : null),
+  onAuth: (auth, session, cb) => (auth.username === USER && auth.password === PASS ? cb(null, { user: 1 }) : (logins.refused++, cb(new Error('bad login')))),
+  onRcptTo: (addr, session, cb) => { slow.waiting++; setTimeout(() => cb(rejectRcpt.has(addr.address) ? new Error('recipient refused') : null), slow.ms); },
   onData(stream, session, cb) {
     const chunks = [];
     stream.on('data', (c) => chunks.push(c));
-    stream.on('end', () => { mails.push(parse(Buffer.concat(chunks).toString('utf8'), session.envelope)); cb(); });
+    stream.on('end', () => { mails.push(parse(Buffer.concat(chunks).toString('utf8'), session.envelope)); cb(session.envelope.rcptTo.some((r) => loseAnswer.has(r.address)) ? new Error('answer lost') : null); });
   },
 });
 smtp.on('error', () => {}); // a client that refuses the certificate ends its handshake; that is a test case, not a failure
@@ -89,12 +94,12 @@ const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(
 // ---- one `wrangler pages dev` ----
 // root: the project folder to serve. schema: false leaves the local D1 without its table (the "store unavailable" case).
 // trustCatcher: false starts the runtime without the catcher's certificate, as production would see it. vars: overrides ('' = unset).
+// persist: the folder of another server's database, to share it (`dev.persist`).
 // The server runs in its own process group beside a `cat` that reads fd 3, a pipe from this process. However this process ends
 // (SIGKILL too), the pipe closes, cat ends and the sh around it kills the group: the server, its workerd and its esbuild.
 const WATCHED = '{ cat <&3; kill -9 0; } & exec "$0" "$@" 3<&-';
 const running = new Set();
-export async function startDev({ root = ROOT, schema = true, trustCatcher = true, vars = {} } = {}) {
-  const persist = mkdtempSync(join(run, 'state-'));
+export async function startDev({ root = ROOT, schema = true, trustCatcher = true, vars = {}, persist = mkdtempSync(join(run, 'state-')) } = {}) {
   const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', CI: '1' };
   delete env.NODE_EXTRA_CA_CERTS;
   if (schema) execFileSync(WRANGLER, ['d1', 'execute', 'DB', '--local', '--persist-to', persist, '--file', join(ROOT, 'schema.sql')], { cwd: root, env, stdio: 'ignore' });
@@ -103,7 +108,7 @@ export async function startDev({ root = ROOT, schema = true, trustCatcher = true
   const port = await freePort();
   const child = spawn('sh', ['-c', WATCHED, WRANGLER, 'pages', 'dev', '--ip', '127.0.0.1', '--port', String(port), '--inspector-port', String(await freePort()), '--persist-to', persist,
     ...Object.entries(all).filter(([, v]) => v !== '').flatMap(([k, v]) => ['-b', `${k}=${v}`])], { cwd: root, env, detached: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] });
-  const dev = { base: `http://127.0.0.1:${port}`, log: '', stop: () => { running.delete(dev); try { process.kill(-child.pid, 'SIGKILL'); } catch {} } };
+  const dev = { base: `http://127.0.0.1:${port}`, log: '', persist, stop: () => { running.delete(dev); try { process.kill(-child.pid, 'SIGKILL'); } catch {} } };
   child.stdout.on('data', (d) => { dev.log += d; });
   child.stderr.on('data', (d) => { dev.log += d; });
   running.add(dev);
@@ -114,6 +119,13 @@ export async function startDev({ root = ROOT, schema = true, trustCatcher = true
   }
   dev.stop();
   throw new Error('wrangler pages dev did not start:\n' + dev.log);
+}
+
+// One SQL line on a server's database, beside the running server. Rows as arrays.
+export function sql(dev, text, ...values) {
+  const dir = join(dev.persist, 'v3/d1/miniflare-D1DatabaseObject'), file = readdirSync(dir).find((f) => /^[0-9a-f]{64}\.sqlite$/.test(f));
+  const db = new DatabaseSync(join(dir, file));
+  try { db.exec('PRAGMA busy_timeout = 5000'); return db.prepare(text).all(...values).map((r) => Object.values(r)); } finally { db.close(); }
 }
 
 export async function stopAll() {

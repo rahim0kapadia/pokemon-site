@@ -5,9 +5,31 @@ The order page for Pokemon products and its order-mail function, as one Cloudfla
 - `site/index.html`: the page, edited by hand here (it is the source; its `ORDER_ENDPOINT` is `/api/order`). `site/snapshot.json`: products, stock and market prices. The page fetches it and the function imports it, so one deploy serves both from the same file. The daily job writes `landed` on each product, the Tampa day it was in stock for the first time ever (`YYYY-MM-DD`) or null, and the page shows the last 7 days under "Just landed".
 - `site/fonts/`: the three fonts of the page (Yellowtail, League Gothic, Jost), cut down to Latin characters, each with its licence file.
 - `functions/api/order.js`: `POST /api/order`. Checks the order against the snapshot, computes the prices itself, refuses an order under the minimum (`MINIMUM`, in whole dollars, the same in the page; while the whole stock is worth less, an order of the whole stock passes), mails the order to the owner and, when the buyer gave an email, a plain-text confirmation to the buyer. Mail goes out by SMTP with TLS from the first byte.
-- `schema.sql`: the D1 table behind the limits (5 orders per IP per hour, 3 per buyer email per day, 100 per day in total).
+- `site/products.json`: number and name of every product ever published. The page offers those that are not in stock now under "What are you out of?", and the function takes no other number. The daily job adds the products of each publish; a test fails when a product of `site/snapshot.json` is not in it. Without this file the page shows no such form.
+- `schema.sql`: the D1 tables: `hits` behind the limits (5 orders per IP per hour, 3 per buyer email per day, 100 per day in total; wishes are counted apart, 3 per IP per hour and 30 per day), and `wanted` with the wishes (below).
 - `wrangler.toml`: project name, the published folder, the D1 binding. No secret.
 - `scripts/refresh-snapshot.mjs`: copies a new snapshot to `site/snapshot.json` (`node scripts/refresh-snapshot.mjs [snapshot.json]`). The source is the argument, else `SNAPSHOT_FROM`, else `/home/dev/scratch/pokemon-site-1213/collectr/snapshot.json`; it fails, leaving `site/snapshot.json` as it was, if that file is missing, is not valid JSON, has no `portfolios` list, has 0 product rows, has a row that is not a product (each portfolio needs a `name` and an `items` list; each item a `name`, a whole `qty` of 0 or more, `market` a number above 0, and `tcg` a number of 0 or more or null) or has neither of the two lists the page shows (`Pops min 80%`, `Pops min 85%`); the message names the first fault. A price refresh is: run it, test, deploy. The tests read only `site/snapshot.json`.
+
+## What are you out of?
+
+A store leaves its name, a phone number and the products it wants, or its own words. `POST /api/order` with `{"wanted": {"store", "phone", "picks", "words"}}` stores that as a wish in `wanted` and mails it to the owner. Nothing is ever sent to the store.
+
+`POST /api/order` with `{"wanted": "check"}` mails the owner the wishes whose product is in stock now and that were not told yet, in one mail, and marks them. The daily job sends it after each publish. It answers `{"ok":true,"asOf":...}` when no such wish is left, and no name, number or count, so anyone may send it. A check whose mail failed is repeated by a later one, after 10 minutes at the earliest, or after 15 seconds when there was no connection or the login was refused. The same alert can then come twice, and one is missed when its mail fails and the product is gone before the next check. After a deploy of a stock file by hand, send it by hand:
+
+```
+curl -sS -X POST -H 'Content-Type: application/json' -H "Origin: $STORE" -d '{"wanted":"check"}' "$STORE/api/order"   # STORE: the site's address, without a slash at the end
+```
+
+A wish is kept for 180 days, or 30 days after its alert; each check deletes what is older. Own words never raise an alert: the owner reads them once, in the first mail.
+
+To find and delete a wish (its number is in both mails; all its products go with it):
+
+```
+npx wrangler d1 execute pokemon-store-rate --remote --command "SELECT wish, store, phone, product, words FROM wanted WHERE store LIKE '%Card Co%'"
+npx wrangler d1 execute pokemon-store-rate --remote --command "DELETE FROM wanted WHERE wish = '3f9a21c4'"
+```
+
+To take the form off the site, first give the owner the open wishes, because no alert follows any more (`SELECT * FROM wanted WHERE told IS NULL`), then revert the commit that added it and deploy. The table can stay.
 
 ## Test
 
@@ -16,7 +38,7 @@ npm ci
 npm test
 ```
 
-`npm test` runs `test/price.test.mjs` (the page's price functions and allow-list, read from `site/index.html`), `test/refresh-snapshot.test.mjs` (the refresh script refuses an empty or broken snapshot and leaves its target unchanged; the target is a temp copy), `test/order.test.mjs` (the function under `wrangler pages dev` with a local D1 and a local SMTP catcher that speaks TLS with a certificate made for the run) and `test/e2e.mjs` (the page in a headless browser at 390 px, two orders, both mails of the first printed). No request leaves 127.0.0.1 and no real mail is sent. `openssl` must be on the path.
+`npm test` runs `test/price.test.mjs` (the page's price functions and allow-list, read from `site/index.html`), `test/refresh-snapshot.test.mjs` (the refresh script refuses an empty or broken snapshot and leaves its target unchanged; the target is a temp copy), `test/order.test.mjs` (the function under `wrangler pages dev` with a local D1 and a local SMTP catcher that speaks TLS with a certificate made for the run) and `test/e2e.mjs` (the page in a headless browser at 390 px, two orders, both mails of the first printed; the wish form also at 320 and 1280 px). No request leaves 127.0.0.1 and no real mail is sent. `openssl` must be on the path.
 
 Requirements for the end-to-end test: Playwright, which is on purpose not a dependency here. `test/e2e.mjs` loads it from this project if installed, else from the folder in `PLAYWRIGHT_FROM` (default `/home/dev/qa/`). When it is not found, `npm test` prints `e2e: Playwright not found. Set PLAYWRIGHT_FROM to a folder that has it installed.` and exits non-zero: the browser run is never skipped as a pass.
 
@@ -53,8 +75,8 @@ With `CLOUDFLARE_EMAIL`, `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` in the
 ```
 npx wrangler pages project create pokemon-store --production-branch main   # once
 npx wrangler d1 create pokemon-store-rate                                  # once; put its id in wrangler.toml
-npx wrangler d1 execute pokemon-store-rate --remote --file schema.sql      # once, BEFORE the first deploy
+npx wrangler d1 execute pokemon-store-rate --remote --file schema.sql      # BEFORE the first deploy, and again when schema.sql has a new table; it can be run at any time
 npx wrangler pages deploy --branch main                                    # every release, from a checkout of main
 ```
 
-The real `database_id` must be in `wrangler.toml` and `schema.sql` must be applied before the first `wrangler pages deploy`. A function whose database is missing or has no table still mails every order to the owner, but applies no limit and sends no buyer confirmation.
+The real `database_id` must be in `wrangler.toml` and `schema.sql` must be applied before the first `wrangler pages deploy`. A function whose database is missing or has no table still mails every order to the owner, but applies no limit and sends no buyer confirmation. Without the table `wanted` alone, orders are as always and a wish is refused.
