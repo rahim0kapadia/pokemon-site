@@ -897,9 +897,12 @@ document.querySelectorAll('.amount').forEach((e) => { e.textContent = MIN; });
 document.querySelectorAll('.min').forEach((e) => { e.hidden = false; });
 $('page').focus({ preventScroll: true }); // the part that scrolls: the arrow keys and Page Down work at once
 
+// Units that other orders took since the stock file was made: rowId -> how many are left to order. No answer in 4 s: the file as it is.
+const taken = ORDER_ENDPOINT ? fetch(ORDER_ENDPOINT, { cache: 'no-store', signal: AbortSignal.timeout?.(4000) }).then((r) => r.json()).then((j) => j.caps || {}).catch(() => ({})) : {};
 fetch('snapshot.json', { cache: 'no-cache' })
   .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then((data) => {
+  .then(async (data) => {
+    const caps = await taken;
     asOf = data.asOf || '';
     tcgAsOf = data.tcgAsOf || '';
     const norm = (s) => String(s).trim().toLowerCase();
@@ -907,7 +910,8 @@ fetch('snapshot.json', { cache: 'no-cache' })
       const found = (data.portfolios || []).find((p) => norm(p.name) === norm(want.name));
       const rows = ((found && found.items) || []).map((i) => {
         const average = averageOf(i.market, i.tcg);
-        return { ...i, name: String(i.name).trim(), average, price: priceOf(average, want.rate), picked: 0 };
+        const cap = caps[i.rowId ?? found.name + '\n' + String(i.name).trim()];
+        return { ...i, qty: Number.isInteger(cap) ? Math.max(0, Math.min(i.qty, cap)) : i.qty, name: String(i.name).trim(), average, price: priceOf(average, want.rate), picked: 0 };
       }).filter((i) => i.price > 0); // a product with no price is not in the store; the order function leaves the same ones out
       const items = rows.filter((i) => i.qty > 0).map((i) => ({ ...i, twin: rows.filter((j) => j.name === i.name).length > 1 }));
       return { ...want, items };

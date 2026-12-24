@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { FROM, MINIMUM, MINIMUMS, OWNER, ROOT, UNPRICED, copyProject, limitStock, mails, smallStock, startDev, stopAll } from './helpers.mjs';
+import { FROM, MINIMUM, MINIMUMS, OWNER, ROOT, UNPRICED, copyProject, limitStock, mails, smallStock, sql, startDev, stopAll } from './helpers.mjs';
 
 let chromium;
 for (const from of [join(ROOT, 'package.json'), process.env.PLAYWRIGHT_FROM || '/home/dev/qa/']) {
@@ -28,8 +28,10 @@ const browser = await chromium.launch();
 const aborted = new Set();
 const posts = [];
 // broken: the page arrives with a script that does not parse. before: runs on the context ahead of the page.
-// wait: what shows that the page is ready. The rest goes to newContext.
-async function open({ broken = false, base = dev.base, before, wait = broken ? null : '.row', ...options } = {}) {
+// wait: what shows that the page is ready. taken: keep the units that earlier orders took off the page; without it they are put back, because the
+// runs pick their rows by the stock file. The rest goes to newContext.
+async function open({ broken = false, base = dev.base, before, wait = broken ? null : '.row', taken = false, ...options } = {}) {
+  if (!taken && base === dev.base) sql(dev, 'DELETE FROM taken');
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, ...options });
   await context.route('**/*', (route) => {
     const u = new URL(route.request().url());
@@ -44,7 +46,7 @@ async function open({ broken = false, base = dev.base, before, wait = broken ? n
   await before?.(context);
   const page = await context.newPage();
   if (!broken) page.on('pageerror', (e) => { throw e; });
-  page.on('response', async (r) => { if (new URL(r.url()).pathname === '/api/order') posts.push({ method: r.request().method(), status: r.status(), answer: await r.text() }); });
+  page.on('response', async (r) => { if (new URL(r.url()).pathname === '/api/order' && r.request().method() !== 'GET') posts.push({ method: r.request().method(), status: r.status(), answer: await r.text() }); });
   await page.goto(base + '/', { waitUntil: 'load' });
   if (wait) await page.locator(wait).first().waitFor();
   return page;
@@ -141,6 +143,14 @@ console.log('thank-you screen: ' + thanks.split('\n').filter(Boolean).slice(0, 3
 for (const m of mails) {
   const heads = ['from', 'to', 'reply-to', 'subject', 'auto-submitted'].filter((h) => m.headers[h]).map((h) => `${h}: ${m.headers[h]}`).join('\n');
   console.log(`\n===== mail: envelope from ${m.from} to ${m.to.join(', ')} =====\n${heads}\npart: ${m.partType} (parts: ${m.parts})\n\n${m.body}`);
+}
+
+// ---- the units of that order are off the page for the next store, before any refresh of the stock file ----
+{
+  const next = await open({ taken: true }), left = FIRST[two].qty - 2, row = next.locator('.row').filter({ has: next.locator('.name').getByText(picks[0].name, { exact: true }) });
+  assert.deepEqual(left ? await row.locator('.stock').allInnerTexts() : await row.count(), left ? [left + ' in stock'] : 0);
+  console.log(`\nafter the order of 2 x ${picks[0].name}: the page shows ${left} in stock (the stock file says ${FIRST[two].qty})`);
+  await next.context().close();
 }
 
 // ---- run 2: a name the page lets through and the function refuses: the page shows the function's words ----
@@ -323,7 +333,7 @@ console.log('script that does not parse: the phone number shows at 6 seconds');
 let sentOrder;
 page = await open({ before: async (context) => {
   await context.addInitScript(() => { for (const C of [Element, Document, DocumentFragment]) delete C.prototype.replaceChildren; });
-  await context.route('**/api/order', (route) => { sentOrder = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); });
+  await context.route('**/api/order', (route) => { if (route.request().method() === 'GET') return route.continue(); sentOrder = route.request().postDataJSON(); return route.fulfill({ json: { ok: true } }); });
 } });
 const old = await pick(page, 0, 1);
 await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
@@ -335,7 +345,7 @@ console.log('no replaceChildren: ' + old.name + ' picked and sent');
 
 // ---- run 10: a quantity counts while it is typed, so leaving the field moves nothing and the order holds what the page shows ----
 let typedOrders = [];
-page = await open({ before: (context) => context.route('**/api/order', (route) => { typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
+page = await open({ before: (context) => context.route('**/api/order', (route) => { if (route.request().method() === 'GET') return route.continue(); typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
 await fill(page, { name: 'Mary', store: 'J&J Cards', phone: '555 010 0142' });
 const box = page.locator('.row input').nth(rowWith(2, 'run 10'));
 const stock = Number(await box.getAttribute('max'));
@@ -366,7 +376,7 @@ console.log(`typed quantities count at once, leaving the field moves nothing; ty
 
 // The order's own lines: minus, plus and a typed quantity change the line, the card, the bar, the total and the saved picks; 0 takes the line out.
 typedOrders = [];
-page = await open({ before: (context) => context.route('**/api/order', (route) => { typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
+page = await open({ before: (context) => context.route('**/api/order', (route) => { if (route.request().method() === 'GET') return route.continue(); typedOrders.push(route.request().postDataJSON()); return route.fulfill({ json: { ok: true } }); }) });
 const [a, b] = [rowWith(3, 'the order lines'), rowWith(2, 'the order lines', rowWith(3, 'the order lines'))].sort((x, y) => x - y);
 const [pa, pb] = [await pick(page, a, 1), await pick(page, b, 2)];
 const inOrder = (name) => page.locator('#cart li').filter({ hasText: name });
