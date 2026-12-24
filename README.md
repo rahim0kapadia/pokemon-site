@@ -70,7 +70,19 @@ npx wrangler pages secret put ORDER_TO --project-name pokemon-store
 
 ## An order takes its units off the site
 
-An order is refused when its units are not there any more; otherwise one row per line goes into `taken` before any mail, and the page (through `GET /api/order`) and every later order see that many fewer, at once. The order mail names the order (`Order: 3f9a21c4`). A row ends by itself when a published stock file shows the units gone from the store list in Collectr; nothing is ever put back by itself. To put an order's units back on the site:
+An order is refused when its units are not there any more; otherwise one row per line goes into `taken` before any mail, and the page (through `GET /api/order`) and every later order see that many fewer, at once. The order mail names the order (`Order: 3f9a21c4`). What can be ordered of a product is its stock in the file less the units on open orders, so units added in Collectr show at once. A row of `taken` ends in one of four ways:
+
+- a published stock file has the product with its units gone: its stock is at or under what it was at the first open order, less all units on order. A product that is not in the file ends nothing: the order holds its units when the product is back;
+- the refresh job says that it moved the units (`done`, below);
+- a person releases the order (below);
+- it is 60 days old. Deals close within days; this is only so that a forgotten order does not hold stock for ever. Units that are still in the list then can be ordered again.
+
+The stock number alone cannot tell a move from another change of the same size:
+
+- When as many units as are on order, or more, leave the list for another reason, at once or bit by bit (5 in stock, 2 on order, 2 sold elsewhere), that reads as the move: the site offers the 3 left, though 2 are owed. Release or move the order first.
+- When units were added while an order was open (5 on order of 5, 3 added, the 5 moved, so 3 are left), or when one of two orders was moved, the site shows too few, never too many, until `done`.
+
+To put an order's units back on the site, while they are still in the store list:
 
 ```
 npx wrangler d1 execute pokemon-store-rate --remote --command "DELETE FROM taken WHERE ord = '3f9a21c4'"
@@ -79,6 +91,8 @@ npx wrangler d1 execute pokemon-store-rate --remote --command "DELETE FROM taken
 The sheet (`order-<number>.csv`, the same file in both mails): store, order date, order number, the time of the prices, then per product the TCGplayer market price, the Collectr market price, their average, the percent, the price, the quantity and the line total, and a grand total. Of what the buyer typed it holds the store name only. Never a cost.
 
 The refresh job reads the units taken and not moved yet with `POST /api/order` and the body `{"orders": "<key>"}`. The key is the Pages secret `ORDERS_KEY`, 32 characters or more (`npx wrangler pages secret put ORDERS_KEY --project-name pokemon-store`, then a new deploy); without it that request is answered 503 and everything else works.
+
+With `{"orders": "<key>", "done": [{"ord": "3f9a21c4", "rowId": "<16 hex digits>"}]}`, 60 entries at most, it ends exactly those rows and answers `{"ok":true,"ended":1,"taken":[...the rows still open...]}`. One bad entry: 400, and nothing ends. From then on the order does not count against the stock at all, so send it only when a stock file that was read after the move is live; before that, the moved units would be on sale again. Sending it twice does no harm (`"ended":0`).
 
 ## Deploy
 

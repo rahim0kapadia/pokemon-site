@@ -605,18 +605,18 @@ await test('an order takes its units off the site at once: the next order of the
 });
 await test('GET: only from the site, rows end when the stock file shows the units gone, and a row with open orders shows what is left', async () => {
   sql(main, 'DELETE FROM taken');
-  const put = (rowId, qty, qty0, t) => sql(main, "INSERT INTO taken (ord, list, rowId, qty, qty0, store, t) VALUES ('aaaaaaaa', 'Pops min 80%', ?, ?, ?, 'S', ?)", rowId, qty, qty0, t);
+  const put = (rowId, qty, qty0, t) => sql(main, "INSERT INTO taken (ord, list, rowId, qty, qty0, store, t) VALUES ('aaaaaaaa', 'Pops min 80%', ?, ?, ?, 'S', ?)", rowId, qty, qty0, NOW + t), NOW = Date.now() - 1000;
   put(alone.rowId, 1, alone.qty + 1, 1); // the file has 1 fewer than at the order: moved
   put(both.rowId, 1, both.qty, 1);       // still in the list
   put(both.rowId, 1, both.qty + 9, 2);   // a later order of the same row: the first one's stock counts
-  put('0000000000000000', 1, 5, 1);      // a row that left the file
-  assert.deepEqual(await caps(main, { Origin: ORIGIN }), [200, 'no-store', { [both.rowId]: both.qty - 2 }]);
-  assert.deepEqual(sql(main, 'SELECT DISTINCT rowId FROM taken'), [[both.rowId]]);
+  put('0000000000000000', 1, 5, 1);      // a row that left the file: it holds its units for when it is back
+  assert.deepEqual(await caps(main, { Origin: ORIGIN }), [200, 'no-store', { [both.rowId]: both.qty - 2, '0000000000000000': 0 }]);
+  assert.deepEqual(sql(main, 'SELECT DISTINCT rowId FROM taken ORDER BY rowId'), [['0000000000000000'], [both.rowId]].sort());
   assert.equal((await fetch(main.base + '/api/order', { headers: { Origin: 'https://evil.example' } })).status, 403);
   // an old copy of the page has another stock file: it ends no rows
-  put('0000000000000000', 1, 5, 1);
+  put(alone.rowId, 1, alone.qty + 1, 1);
   await new Promise((ok) => request(main.base + '/api/order', { headers: { Host: '1a2b3c4d.pokemon-store.pages.dev' } }, (res) => res.resume().on('end', ok)).end());
-  assert.equal(sql(main, "SELECT COUNT(*) FROM taken WHERE rowId = '0000000000000000'")[0][0], 1);
+  assert.equal(sql(main, 'SELECT COUNT(*) FROM taken WHERE rowId = ?', alone.rowId)[0][0], 1);
   sql(main, 'DELETE FROM taken');
 });
 await test('no database: the order is mailed and says that the stock was not taken off; GET answers no caps', async () => {
@@ -674,6 +674,96 @@ await test('the refresh job reads the units taken with its key; no key set, a wr
   sql(stock, 'DELETE FROM taken');
 });
 stock.stop(); keyed.stop();
+
+// ---- An order's hold while the stock file changes ---- Servers on one database: `here` has the products, `off` is a later file without the first.
+const idOf = (n) => n.toString(16).padStart(16, '0');
+// What happened | [qty0, units] of each open order, oldest first | the stock file now | the cap: before `done`, and after `done` of the first n orders.
+// The cap is never more than `free`, the units that nobody ordered, but in the one row that says so. ends: the stock number alone ends the rows.
+const CASES = [
+  { what: 'nothing', orders: [[5, 2]], now: 5, cap: 3, free: 3 },
+  { what: 'all ordered, 3 added', orders: [[5, 5]], now: 8, cap: 3, free: 3 },
+  { what: '3 added', orders: [[5, 2]], now: 8, cap: 6, free: 6 },
+  { what: '1 not ordered taken away', orders: [[5, 2]], now: 4, cap: 2, free: 2 },
+  { what: 'the 2 moved', orders: [[5, 2]], now: 3, cap: 3, free: 3, ends: true },
+  { what: 'the same number, but 2 not ordered taken away: read as the move (known limit)', orders: [[5, 2]], now: 3, cap: 3, free: 1, ends: true },
+  { what: 'all ordered and moved, the row still in the file', orders: [[5, 5]], now: 0, cap: 0, free: 0, ends: true },
+  { what: '3 added and the 5 moved in one hour', orders: [[5, 5]], now: 3, cap: 0, free: 3, done: 1, then: 3 },
+  { what: 'the same number, but 2 taken away: 3 left for an order of 5', orders: [[5, 5]], now: 3, cap: 0, free: 0 },
+  { what: '3 added, the 2 moved', orders: [[5, 2]], now: 6, cap: 4, free: 6, done: 1, then: 6 },
+  { what: 'two orders, nothing moved', orders: [[10, 5], [10, 3]], now: 10, cap: 2, free: 2 },
+  { what: 'two orders, the first moved', orders: [[10, 5], [10, 3]], now: 5, cap: 0, free: 2, done: 1, then: 2 },
+  { what: 'two orders, both moved', orders: [[10, 5], [10, 3]], now: 2, cap: 2, free: 2, ends: true },
+  { what: 'all ordered, 3 added and ordered too, the first moved', orders: [[5, 5], [8, 3]], now: 3, cap: 0, free: 0, done: 1, then: 0 },
+  { what: 'all ordered, 3 added and ordered too, both moved, 4 added', orders: [[5, 5], [8, 3]], now: 4, cap: 0, free: 4, done: 2, then: 4 },
+];
+const made = (rowId, qty) => ({ name: 'Row ' + rowId, rowId, productId: '15', qty, market: 10, tcg: 10, set: 'Test set' });
+const X = made('00000000000000a1', 2), Y = made('00000000000000b2', 4), cases = CASES.map((c, n) => made(idOf(n + 1), c.now));
+const fileOf = (...p80) => ({ asOf: 'made up', tcgAsOf: 'made up', portfolios: [{ name: P80N, items: p80 }, { name: P85N, items: [] }] });
+const here = await startDev({ root: copyProject('here', 1, fileOf(X, Y, ...cases)), vars: { ORDERS_KEY: KEY } });
+const off = await startDev({ root: copyProject('off', 1, fileOf(Y, ...cases)), persist: here.persist, vars: { ORDERS_KEY: KEY } });
+const say = async (dev, body) => { const r = await fetch(dev.base + '/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ orders: KEY, ...body }) }); return [r.status, await r.json()]; };
+const putRow = (ord, rowId, qty, qty0, t = Date.now()) => sql(here, "INSERT INTO taken (ord, list, rowId, qty, qty0, store, t) VALUES (?, 'Pops min 80%', ?, ?, ?, 'S', ?)", ord, rowId, qty, qty0, t);
+const left = () => sql(here, 'SELECT ord, rowId, qty FROM taken ORDER BY id');
+await test('hold: an ordered product that is not in the stock file for a while: the job still hears of the order, and back on the site its units are not sold again', async () => {
+  assert.equal((await post(order({ items: [altLine(P80N, X.name, 2)] }), { dev: here })).status, 200);
+  const [[ord]] = left();
+  assert.deepEqual((await caps(off))[2], { [X.rowId]: 0 });
+  assert.equal((await post(order({ items: [altLine(P80N, Y.name, 1)] }), { dev: off, taken: true })).status, 200); // an order looks at the stock too
+  const [status, got] = await say(off);
+  assert.deepEqual([status, Object.keys(got), got.taken.map((r) => [r.rowId, r.qty])], [200, ['ok', 'taken'], [[X.rowId, 2], [Y.rowId, 1]]]);
+  assert.equal(got.taken[0].ord, ord);
+  assert.deepEqual((await caps(here))[2], { [X.rowId]: 0, [Y.rowId]: 3 });
+  await refused(400, order({ items: [altLine(P80N, X.name, 1)] }), { dev: here, taken: true });
+  assert.deepEqual([left().length, left()[0]], [2, [ord, X.rowId, 2]]);
+});
+await test('hold: `done` ends exactly the rows it names, once; a wrong key, no key or anything odd in it ends nothing', async () => {
+  sql(here, 'DELETE FROM taken');
+  putRow('aaaaaaaa', X.rowId, 1, 2); putRow('aaaaaaaa', Y.rowId, 1, 4); putRow('bbbbbbbb', X.rowId, 1, 2);
+  const all = left(), one = { ord: 'aaaaaaaa', rowId: X.rowId };
+  assert.deepEqual(await say(here, { orders: 'x'.repeat(32), done: [one] }), [403, { ok: false, error: 'Wrong key' }]);
+  assert.deepEqual(await say(main, { done: [one] }), [503, { ok: false, error: 'Not set up' }]);
+  for (const done of [null, 'all', one, 5, true, {}, [null], ['aaaaaaaa'], [[]], [{}], [{ ord: 'aaaaaaaa' }], [{ rowId: X.rowId }], [one, { ...one, ord: 'AAAAAAAA' }], [one, { ...one, ord: '%' }], [one, { ...one, ord: 'aaaaaaaa\n' }],
+    [{ ...one, ord: ' aaaaaaaa' }], [{ ...one, ord: ['aaaaaaaa'] }], [{ ...one, rowId: 1 }], [{ ...one, rowId: '' }], [{ ...one, rowId: X.rowId + '0' }], [{ ...one, rowId: "' OR 1=1 --     " }], Array(61).fill(one)]) {
+    const [status, got] = await say(here, { done });
+    assert.deepEqual([status, got.ok, typeof got.error], [400, false, 'string'], JSON.stringify(done));
+  }
+  assert.deepEqual(left(), all);
+  assert.deepEqual((await say(here, { done: [] }))[1].ended, 0);
+  assert.deepEqual((await say(here, { done: [{ ord: 'cccccccc', rowId: X.rowId }, { ord: 'bbbbbbbb', rowId: Y.rowId }] }))[1].ended, 0, 'a pair that is no row ends nothing');
+  assert.deepEqual(left(), all);
+  const [status, got] = await say(here, { done: Array(60).fill(one) });
+  assert.deepEqual([status, Object.keys(got), got.ended, got.taken.map((r) => [r.ord, r.rowId, r.qty])], [200, ['ok', 'ended', 'taken'], 1, all.slice(1)]);
+  assert.deepEqual(left(), all.slice(1));
+  assert.deepEqual((await say(here, { done: [one] }))[1].ended, 0);
+  assert.deepEqual(left(), all.slice(1));
+});
+await test('hold: a row of 60 days ends, a younger one of the same product keeps its units', async () => {
+  sql(here, 'DELETE FROM taken');
+  putRow('aaaaaaaa', Y.rowId, 2, 6, Date.now() - 60 * 864e5); putRow('bbbbbbbb', Y.rowId, 1, 6, Date.now() - 60 * 864e5 + 6e4); putRow('aaaaaaaa', 'f'.repeat(16), 1, 1, Date.now() - 61 * 864e5);
+  assert.deepEqual((await caps(here))[2], { [Y.rowId]: 3 }); // 6, less 2 that left with the old order, less 1
+  assert.deepEqual(left(), [['bbbbbbbb', Y.rowId, 1]]);
+  sql(here, 'DELETE FROM taken');
+});
+await test('hold: units added, taken away and moved while orders are open: what the site offers', async () => {
+  const ordOf = (n, k) => (n * 16 + k).toString(16).padStart(8, '0');
+  CASES.forEach((c, n) => c.orders.forEach(([qty0, qty], k) => putRow(ordOf(n, k), idOf(n + 1), qty, qty0, Date.now() - 1000 + k)));
+  const offered = async (c, n) => (await caps(here))[2][idOf(n + 1)] ?? c.now; // no cap: the stock file as it is
+  for (const [n, c] of CASES.entries()) {
+    const said = [await offered(c, n)], live = left().filter((r) => r[1] === idOf(n + 1)).length;
+    assert.deepEqual([said[0], live], [c.cap, c.ends ? 0 : c.orders.length], c.what);
+    assert.ok(c.cap <= c.free || c.what.includes('known limit'), c.what);
+    // an order of one more than that is refused, whatever the page showed
+    await refused(400, order({ items: [altLine(P80N, cases[n].name, c.cap + 1)] }), { dev: here, taken: true });
+    if (c.done) {
+      const [, got] = await say(here, { done: c.orders.slice(0, c.done).map((_, k) => ({ ord: ordOf(n, k), rowId: idOf(n + 1) })) });
+      said.push(await offered(c, n));
+      assert.deepEqual([got.ended, said[1], left().filter((r) => r[1] === idOf(n + 1)).length], [c.done, c.then, c.orders.length - c.done], c.what + ', done');
+      assert.ok(c.then <= c.free, c.what);
+    }
+    console.log(`       ${c.orders.map(([qty0, qty]) => `${qty} of ${qty0}`).join(' + ')} ordered, now ${c.now}: ${said.join(', after done ')}   (${c.what})`);
+  }
+});
+here.stop(); off.stop();
 
 // ---- What are you out of? ---- Two servers on one database: `before` has the stock of one day, `after` that of the next.
 for (const dev of [main, noStore, noTrust, alt, noSecrets, ...unset, v6]) dev.stop(); // not needed any more
