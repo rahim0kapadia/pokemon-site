@@ -1,6 +1,7 @@
 // POST /api/order : takes the ordered units off the site (table `taken`), mails the order to the owner and, when the buyer gave an email, a
 // confirmation to the buyer; both mails carry the order as a CSV. With `wanted` in the body it is no order but a wish, or the check for wishes
-// that are in stock now; both mail the owner only. With `orders` (the key of the refresh job) it answers the units taken and not moved yet.
+// that are in stock now; both mail the owner only. With `orders` (the key of the refresh job) it answers the units taken and not moved yet,
+// and ends those the job names in `done`.
 // GET /api/order : how many of each row with ordered units can still be ordered; the page puts these over the stock file.
 // Public endpoint that sends mail from the owner's domain to a caller-supplied address, so: the text of the buyer's mail holds nothing the
 // client sent, only fixed lines and products, stock and prices from the snapshot. One exception (Rahim, 2026-12-24): the CSV, the same file
@@ -24,6 +25,7 @@ const DAY = 24 * HOUR;
 const LIMITS = { ip: 5 /* per hour */, email: 3 /* per day */, all: 100 /* per day */ };
 const WISH_LIMITS = { ip: 3, email: 1 /* a wish has none */, all: 30 };
 const KEEP = 180 * DAY, KEEP_TOLD = 30 * DAY; // a wish; a wish whose alert was sent. The page says 180 days
+const KEEP_TAKEN = 60 * DAY; // units on order that nobody moved or released; a deal closes within days
 const LEASE = 10 * 60e3; // longer than the slowest mail: 10 s to connect and 10 answers of 15 s
 
 // Same arithmetic as the page (index.html averageOf / cent / priceOf). The one rounding: half-up, to whole cents.
@@ -192,15 +194,28 @@ async function countOrder(db, ip, email, limits = LIMITS, kind = '', what = 'ord
 }
 
 // ---- Ordered units leave the site at once ----
-// One row per order line. A row is live until the stock file shows that its units left the store list (Rahim moves them into the store's
-// Collectr portfolio and the refresh publishes that); nothing is ever put back from here.
+// One row per order line, live until its units are seen gone from the store list (Rahim or the job moves them into the store's Collectr portfolio
+// and the refresh publishes that), until the job says so (`done`), or until a person releases the order. Nothing is ever put back from here.
+// What can still be ordered of a row is the stock file less every live row's units: units that Rahim adds are free at once, units that he takes away are not.
+const HELD = (x) => `(SELECT COALESCE(SUM(s.qty), 0) FROM taken s WHERE s.rowId = ${x})`;
 // What the list should hold once every open order of a row is moved: the stock when the first of them came in, less all their units.
-const LEFT = (x) => `(SELECT (SELECT o.qty0 FROM taken o WHERE o.rowId = ${x} ORDER BY o.t, o.id LIMIT 1) - SUM(s.qty) FROM taken s WHERE s.rowId = ${x})`;
-// The stock file is at or under that: the units are gone from the list, so its rows end. ?1: QTY. A row that left the file counts as 0.
-// (A product that the refresh leaves off the store for another reason ends its rows too: back on the store, units not moved yet can be ordered again.)
-// ponytail: stock that Rahim adds to or takes from a row while an order of it is open is not told apart from a move: until the rows end the page
-// shows too few after a restock and too many after a sale elsewhere; per-order moved marks from the job if that ever bites.
-const ENDED = `DELETE FROM taken WHERE id IN (SELECT t.id FROM taken t WHERE COALESCE((SELECT value FROM json_each(?1) WHERE key = t.rowId), 0) <= ${LEFT('t.rowId')})`;
+const LEFT = (x) => `(SELECT o.qty0 FROM taken o WHERE o.rowId = ${x} ORDER BY o.t, o.id LIMIT 1) - ${HELD(x)}`;
+// The stock file has the row, at or under that: the units are gone from the list, so its rows end. ?1: QTY. A row that is not in the file says
+// nothing (the refresh leaves products off the store for other reasons too): its rows stay, and hold their units when it is back.
+// ponytail: the stock number alone cannot tell a move from another change of the same size. Known limits:
+// - Rahim takes as many units from a row, for something else and in all, as are on order, or more: read as the move, the rows end, and units still
+//   owed can be ordered again. `done` cannot mend that, the rows are gone; ending rows by `done` alone would, once every move goes through the job.
+// - Units added while an order is open, or one of two orders moved: the rows stay after the move and the page shows too few,
+//   never too many, until `done`, a release or KEEP_TAKEN.
+const ENDED = `DELETE FROM taken WHERE id IN (SELECT t.id FROM taken t JOIN json_each(?1) j ON j.key = t.rowId WHERE j.value <= ${LEFT('t.rowId')})`;
+// Ends the rows `which` picks (of `e`) and no other. The stock that the other orders of the same rowId started from held those units too, so it goes
+// down with them: otherwise ENDED would take this move for theirs.
+const endRows = (db, which, arg) => [
+  db.prepare(`UPDATE taken SET qty0 = qty0 - (SELECT SUM(e.qty) FROM taken e WHERE e.rowId = taken.rowId AND ${which}) WHERE rowId IN (SELECT e.rowId FROM taken e WHERE ${which})`).bind(arg),
+  db.prepare(`DELETE FROM taken WHERE id IN (SELECT e.id FROM taken e WHERE ${which})`).bind(arg),
+];
+// Before every look at the stock: what is too old, then what the stock file shows gone.
+const endSeen = (db, host) => (oldCopy(host) ? [] : [...endRows(db, 'e.t <= ?1', Date.now() - KEEP_TAKEN), db.prepare(ENDED).bind(QTY)]);
 // A deployment under an address of its own (an older one, a preview) has another stock file and the same database: it ends no rows.
 const oldCopy = (host) => /^[^.]+\.[^.]+\.pages\.dev\.?$/.test(host);
 
@@ -209,9 +224,9 @@ const oldCopy = (host) => /^[^.]+\.[^.]+\.pages\.dev\.?$/.test(host);
 async function take(db, ord, order, host) {
   const now = Date.now();
   const put = db.prepare(`INSERT INTO taken (ord, list, rowId, qty, qty0, store, t) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
-    WHERE ?4 <= MIN(?5, COALESCE(${LEFT('?3')}, ?5))`);
+    WHERE ?4 <= ?5 - ${HELD('?3')}`);
   const done = await db.batch([
-    ...(oldCopy(host) ? [] : [db.prepare(ENDED).bind(QTY)]),
+    ...endSeen(db, host),
     ...order.lines.map((l) => put.bind(ord, l.list, l.key, l.qty, l.item.qty, order.store ?? order.name, now)),
     db.prepare('DELETE FROM taken WHERE ord = ?1 AND (SELECT COUNT(*) FROM taken WHERE ord = ?1) < ?2').bind(ord, order.lines.length),
   ]);
@@ -219,25 +234,33 @@ async function take(db, ord, order, host) {
 }
 const untake = (db, ord) => db.prepare('DELETE FROM taken WHERE ord = ?1').bind(ord).run().catch((e) => console.error('taken rows of a failed order left:', e.message));
 
-// GET: rowId -> how many can still be ordered, only for rows with ordered units. Numbers only. No database: none, the page shows the file.
+// GET: rowId -> how many can still be ordered, only for rows with ordered units; 0 for one that is not in the stock file. Numbers only. No database: none, the page shows the file.
 async function caps(db, host) {
   try {
     const [rows] = (await db.batch([
-      ...(oldCopy(host) ? [] : [db.prepare(ENDED).bind(QTY)]),
-      db.prepare(`SELECT t.rowId AS k, MAX(0, ${LEFT('t.rowId')}) AS n FROM taken t GROUP BY t.rowId`),
+      ...endSeen(db, host),
+      db.prepare(`SELECT t.rowId AS k, MAX(0, COALESCE((SELECT value FROM json_each(?1) WHERE key = t.rowId), 0) - SUM(t.qty)) AS n FROM taken t GROUP BY t.rowId`).bind(QTY),
     ])).slice(-1);
     return Object.fromEntries(rows.results.map((r) => [r.k, r.n]));
   } catch (e) { console.error('taken not read:', e.message); return {}; }
 }
 
-// For the refresh job: every unit taken and not moved yet. The key is a Pages secret, 32 characters or more; both are hashed, so the compare takes the same time.
-async function orders(key, env) {
+// For the refresh job: every unit taken and not moved yet. With `done` it first ends the rows named there, [{ord, rowId}], which the job has moved; one bad
+// entry and none ends. From then on they do not count, so the job sends it only when a stock file read after the move is live. Sent twice: no harm.
+// The key is a Pages secret, 32 characters or more; both are hashed, so the compare takes the same time.
+async function orders(body, env) {
   if (typeof env.ORDERS_KEY !== 'string' || env.ORDERS_KEY.length < 32) throw new Refuse(503, 'Not set up');
-  const [a, b] = await Promise.all([hash(key), hash(env.ORDERS_KEY)]);
+  const [a, b] = await Promise.all([hash(body.orders), hash(env.ORDERS_KEY)]);
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   if (diff) throw new Refuse(403, 'Wrong key');
-  return { taken: (await env.DB.prepare('SELECT ord, list, rowId, qty, qty0, store, t FROM taken ORDER BY t, id').all()).results };
+  const live = env.DB.prepare('SELECT ord, list, rowId, qty, qty0, store, t FROM taken ORDER BY t, id');
+  if (!Object.hasOwn(body, 'done')) return { taken: (await live.all()).results };
+  const { done } = body, id = (v, form) => typeof v === 'string' && form.test(v);
+  if (!Array.isArray(done) || done.length > MAX_LINES || !done.every((d) => d && id(d.ord, /^[0-9a-f]{8}$/) && id(d.rowId, /^[0-9a-f]{16}$/))) bad('done: a list of {ord, rowId}, ' + MAX_LINES + ' at most');
+  const named = "EXISTS (SELECT 1 FROM json_each(?1) WHERE json_extract(value, '$.ord') = e.ord AND json_extract(value, '$.rowId') = e.rowId)";
+  const [, ended, left] = await env.DB.batch([...endRows(env.DB, named, JSON.stringify(done.map(({ ord, rowId }) => ({ ord, rowId })))), live]);
+  return { ended: ended.meta.changes, taken: left.results };
 }
 
 // ---- The order as a sheet for both sides ----
@@ -378,7 +401,7 @@ export async function onRequest(context) {
     // No Origin at all: no browser. Only the refresh job, with its key.
     const job = body && typeof body === 'object' && typeof body.orders === 'string';
     if (!allowed && !job) throw new Refuse(403, 'Origin not allowed');
-    if (job) return json(200, { ok: true, ...await orders(body.orders, env) });
+    if (job) return json(200, { ok: true, ...await orders(body, env) });
 
     // Honeypot: a filled "website" is a bot. It gets the same answer as a real order and nothing is sent.
     if (body && typeof body === 'object' && body.website !== undefined && body.website !== '') return json(200, { ok: true });
