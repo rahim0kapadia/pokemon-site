@@ -56,8 +56,10 @@ const line80 = (over = {}) => ({ tab: '80%', portfolio: 'Pops min 80%', name: bo
 const line85 = (over = {}) => ({ tab: '85%', portfolio: 'Pops min 85%', name: alone.name, qty: 1, priceEach: price(alone, 0.85), ...over });
 const order = (over = {}) => ({ name: 'Ash Ketchum', phone: '(555) 010-0199', email: '', note: '', website: '', items: [line80()], ...over });
 // One request to a dev server. `mails` is emptied first unless keep is set.
-async function post(body, { dev = main, ip = freshIp(), method = 'POST', headers = {}, raw, keep = false } = {}) {
+// The units that earlier orders took are put back first unless taken is set, so that every test starts from the stock file.
+async function post(body, { dev = main, ip = freshIp(), method = 'POST', headers = {}, raw, keep = false, taken = false } = {}) {
   if (!keep) mails.length = 0;
+  if (!taken) try { sql(dev, 'DELETE FROM taken'); } catch {} // a server without the table
   const h = { Origin: ORIGIN, 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...headers };
   for (const k of Object.keys(h)) if (h[k] == null) delete h[k];
   const res = await fetch(dev.base + '/api/order', { method, headers: h, body: method === 'POST' ? (raw ?? JSON.stringify(body)) : undefined });
@@ -74,6 +76,11 @@ const refused = async (status, body, opts) => {
   assert.equal(mails.length, 0, 'no mail on a refusal');
   return r;
 };
+// The limits are counted with more orders at once than there is stock: for these the table `taken` is away, so no order takes stock (the "no database" case).
+async function stockUntouched(dev, fn) {
+  sql(dev, 'ALTER TABLE taken RENAME TO taken_away');
+  try { return await fn(); } finally { sql(dev, 'ALTER TABLE taken_away RENAME TO taken'); }
+}
 let passed = 0;
 const failures = [];
 async function test(name, fn) {
@@ -108,11 +115,12 @@ await test('valid order with an email: order mail to the owner and a confirmatio
   assert.ok(!toBuyer.body.includes('SECRETNOTE') && !toBuyer.raw.includes('SECRETNOTE'), 'the note must not reach the buyer');
   assert.ok(!toBuyer.raw.includes(OWNER), "the owner's address must not reach the buyer");
   assert.ok(!toBuyer.raw.includes('010-0199'));
-  // plain text only: one text/plain part, no HTML, nothing attached
+  // plain text only: one text/plain part, no HTML, and one file, the order as a CSV
   for (const m of mails) {
     assert.equal(m.parts, 1);
     assert.match(m.partType, /^text\/plain/);
-    assert.ok(!/text\/html|Content-Disposition/i.test(m.raw));
+    assert.ok(!/text\/html/i.test(m.raw));
+    assert.deepEqual(m.raw.match(/Content-Disposition:[^\r]*/gi).map((d) => d.replace(/[0-9a-f]{8}/, 'N')), ['Content-Disposition: attachment; filename="order-N.csv";']);
   }
 });
 
@@ -325,7 +333,7 @@ await test('phone and note limits', async () => {
 });
 
 await test('only POST (and OPTIONS), only the site\'s origins, only JSON, 20 KB at most', async () => {
-  for (const method of ['GET', 'PUT', 'DELETE', 'HEAD']) {
+  for (const method of ['PUT', 'DELETE', 'HEAD']) {
     const r = await post(null, { method });
     assert.equal(r.status, 405, method);
     assert.equal(mails.length, 0);
@@ -403,7 +411,7 @@ await test('rate limit: IPv6 counts by /64, IPv4 whole, an IPv4-mapped address a
 await test('burst: 20 orders at once from one IP, five are accepted and fifteen get 429', async () => {
   const ip = freshIp();
   mails.length = 0;
-  const statuses = (await Promise.all(Array.from({ length: 20 }, () => post(order(), { ip, keep: true })))).map((r) => r.status);
+  const statuses = (await stockUntouched(main, () => Promise.all(Array.from({ length: 20 }, () => post(order(), { ip, keep: true }))))).map((r) => r.status);
   const count = (s) => statuses.filter((x) => x === s).length;
   console.log(`       20 at once from one IP: ${count(200)} x 200, ${count(429)} x 429, mails ${mails.length}`);
   assert.deepEqual([count(200), count(429), mails.length], [5, 15, 5]);
@@ -474,7 +482,7 @@ await test('a second snapshot (made here): Collectr alone, no price or a price o
 await test('total limit: 100 orders a day over all buyers; one was counted above, so of 105 at once from 105 IPs 99 pass', async () => {
   mails.length = 0;
   const l = { tab: '80%', portfolio: 'Pops min 80%', name: 'Both', qty: 1 };
-  const answers = await Promise.all(Array.from({ length: 105 }, (x, i) => post(order({ items: [l] }), { dev: alt, ip: '198.51.100.' + i, keep: true })));
+  const answers = await stockUntouched(alt, () => Promise.all(Array.from({ length: 105 }, (x, i) => post(order({ items: [l] }), { dev: alt, ip: '198.51.100.' + i, keep: true }))));
   const count = (s) => answers.filter((r) => r.status === s).length;
   console.log(`       105 at once from 105 IPs after 1 counted order: ${count(200)} x 200, ${count(429)} x 429, mails ${mails.length}`);
   assert.deepEqual([count(200), count(429), mails.length], [99, 6, 99]);
@@ -566,6 +574,106 @@ await test('the project: the page and the snapshot are served as files, the endp
   // and a name with the function's own fold and characters, and the minimum is the same number, in whole dollars
   for (const line of [/^const plain = .*;$/m, /^const NAME_CHARS = .*;$/m, /^const MINIMUM = [1-9]\d*;/m]) assert.equal(html.match(line)?.[0], fnSrc.match(line)[0]);
 });
+
+// ---- An order takes its units off the site ----
+const KEY = 'k'.repeat(32);
+const stock = await startDev({ root: ALT }); // its own counts: `alt` has had its 100 orders of the day
+const keyed = await startDev({ root: ALT, persist: stock.persist, vars: { ORDERS_KEY: KEY } });
+const caps = async (dev, headers = {}) => { const r = await fetch(dev.base + '/api/order', { headers }); return [r.status, r.headers.get('cache-control'), (await r.json()).caps]; };
+const altLine = (portfolio, name, qty) => ({ tab: portfolio.slice(-3), portfolio, name, qty });
+const P80N = 'Pops min 80%', P85N = 'Pops min 85%';
+const csvOf = (m) => Buffer.from(m.raw.split(/filename="?order-[0-9a-f]{8}\.csv"?/)[1].split('\r\n\r\n')[1].split('\r\n--')[0], 'base64').toString('utf8');
+await test('an order takes its units off the site at once: the next order of the same last unit is refused, and GET says what is left', async () => {
+  const one = await post(order({ store: 'Card Co.', items: [altLine(P85N, 'Both', 1)] }), { dev: stock });
+  assert.equal(one.status, 200);
+  const ord = mails[0].body.match(/^Order: ([0-9a-f]{8})$/m)[1];
+  assert.ok(mails[0].body.includes(`These products are off the site now and stay off until they leave the Collectr store list. To put them back, ask for order ${ord} to be released.`), mails[0].body);
+  assert.deepEqual(sql(stock, 'SELECT ord, list, rowId, qty, qty0, store FROM taken'), [[ord, P85N, P85N + '\nBoth', 1, 1, 'Card Co.']]);
+  const again = await refused(400, order({ items: [altLine(P85N, 'Both', 1)] }), { dev: stock, taken: true });
+  assert.ok(again.json.error.includes('reload the page'), again.json.error);
+  assert.deepEqual(await caps(stock), [200, 'no-store', { [P85N + '\nBoth']: 0 }]);
+  // 3 in stock: 2 go, then 2 more are refused whole (with a line that would fit), then 1 goes
+  assert.equal((await post(order({ items: [altLine(P80N, 'Both', 2)] }), { dev: stock, taken: true })).status, 200);
+  await refused(400, order({ items: [altLine(P80N, 'Cent', 1), altLine(P80N, 'Both', 2)] }), { dev: stock, taken: true });
+  assert.deepEqual(sql(stock, 'SELECT rowId, SUM(qty) FROM taken GROUP BY rowId ORDER BY rowId'), [[P80N + '\nBoth', 2], [P85N + '\nBoth', 1]], 'a refused order leaves no row');
+  assert.equal((await post(order({ items: [altLine(P80N, 'Both', 1)] }), { dev: stock, taken: true })).status, 200);
+  assert.deepEqual((await caps(stock))[2], { [P80N + '\nBoth']: 0, [P85N + '\nBoth']: 0 });
+  // many at once for the 3 of one row: 3 get one each
+  sql(stock, 'DELETE FROM taken');
+  const race = await Promise.all(Array.from({ length: 6 }, () => post(order({ items: [altLine(P80N, 'Cent', 1)] }), { dev: stock, taken: true, keep: true })));
+  assert.deepEqual(race.map((r) => r.status).sort(), [200, 200, 200, 400, 400, 400]);
+});
+await test('GET: only from the site, rows end when the stock file shows the units gone, and a row with open orders shows what is left', async () => {
+  sql(main, 'DELETE FROM taken');
+  const put = (rowId, qty, qty0, t) => sql(main, "INSERT INTO taken (ord, list, rowId, qty, qty0, store, t) VALUES ('aaaaaaaa', 'Pops min 80%', ?, ?, ?, 'S', ?)", rowId, qty, qty0, t);
+  put(alone.rowId, 1, alone.qty + 1, 1); // the file has 1 fewer than at the order: moved
+  put(both.rowId, 1, both.qty, 1);       // still in the list
+  put(both.rowId, 1, both.qty + 9, 2);   // a later order of the same row: the first one's stock counts
+  put('0000000000000000', 1, 5, 1);      // a row that left the file
+  assert.deepEqual(await caps(main, { Origin: ORIGIN }), [200, 'no-store', { [both.rowId]: both.qty - 2 }]);
+  assert.deepEqual(sql(main, 'SELECT DISTINCT rowId FROM taken'), [[both.rowId]]);
+  assert.equal((await fetch(main.base + '/api/order', { headers: { Origin: 'https://evil.example' } })).status, 403);
+  // an old copy of the page has another stock file: it ends no rows
+  put('0000000000000000', 1, 5, 1);
+  await new Promise((ok) => request(main.base + '/api/order', { headers: { Host: '1a2b3c4d.pokemon-store.pages.dev' } }, (res) => res.resume().on('end', ok)).end());
+  assert.equal(sql(main, "SELECT COUNT(*) FROM taken WHERE rowId = '0000000000000000'")[0][0], 1);
+  sql(main, 'DELETE FROM taken');
+});
+await test('no database: the order is mailed and says that the stock was not taken off; GET answers no caps', async () => {
+  assert.equal((await post(order(), { dev: noStore })).status, 200);
+  assert.ok(mails[0].body.includes('The stock was NOT taken off the site: the database could not be reached.'), mails[0].body);
+  assert.ok(!mails[0].body.includes('off the site now'));
+  assert.deepEqual(await caps(noStore), [200, 'no-store', {}]);
+});
+await test('the order mail fails: its units are back on the site', async () => {
+  rejectRcpt.add(OWNER);
+  try { await refused(502, order()); } finally { rejectRcpt.clear(); }
+  assert.deepEqual(sql(main, 'SELECT * FROM taken'), []);
+});
+await test('the sheet: one CSV in both mails, the server\'s figures and the store name, no other text of the buyer', async () => {
+  await post(order({ name: 'Ash Ketchum', store: '+Card, Co.', email: 'sheet@buyers.test', note: 'SECRETNOTE', items: [line80(), line85()] }));
+  const [a, b] = mails.map(csvOf);
+  assert.equal(a, b);
+  assert.equal(mails.map((m) => m.parts).join(), '1,1'); // the text is still the one part beside the file
+  const rows = a.split('\r\n');
+  const ord = mails[0].body.match(/^Order: ([0-9a-f]{8})$/m)[1];
+  assert.ok(mails[1].raw.includes(`order-${ord}.csv`));
+  assert.equal(rows[0], `Store,"'+Card, Co."`); // as nameRule passed it, quoted, and no formula
+  assert.match(rows[1], /^Order date,"[A-Z][a-z]+ \d{1,2}, \d{4}"$/);
+  assert.equal(rows[2], 'Order id,' + ord);
+  assert.equal(rows[3], `Prices as of,${snapshot.asOf},TCGplayer ${snapshot.tcgAsOf}`);
+  assert.equal(rows[4], '');
+  assert.equal(rows[5], 'Product,TCGplayer Market,Collectr Market,Average Market,Percent,Price,Qty,Line total');
+  const f = (n) => n.toFixed(2), avg = (i) => Math.round((i.tcg == null ? i.market : (i.market + i.tcg) / 2) * 100 + 1e-9) / 100;
+  const want = (i, pct, rate, qty) => [i.tcg == null ? '' : f(i.tcg), f(i.market), f(avg(i)), pct, f(price(i, rate)), qty, f(price(i, rate) * qty)].join(',');
+  assert.ok(rows[6].endsWith(',' + want(both, '80%', 0.8, 2)) && rows[6].includes(both.name.trim()) && rows[6].includes(both.set), rows[6]);
+  assert.ok(rows[7].endsWith(',' + want(alone, '85%', 0.85, 1)), rows[7]);
+  assert.equal(rows[8], 'Grand total,,,,,,,' + f(price(both, 0.8) * 2 + price(alone, 0.85)));
+  assert.deepEqual(rows.slice(9), ['']);
+  assert.ok(!/Ash|Ketchum|SECRET|010-0199|sheet@|cost|margin|http/i.test(a), a);
+  // no store given (an old page): said so
+  await post(order());
+  assert.equal(csvOf(mails[0]).split('\r\n')[0], 'Store,(not given)');
+  console.log(a.split('\r\n').map((l) => '       ' + l).join('\n'));
+  // a cell that a spreadsheet would run, and the quoting
+  const { cell } = new Function(fnSrc.slice(fnSrc.indexOf('const CONTROL'), fnSrc.indexOf('// Mirrored in the page (site/index.html)')) + fnSrc.slice(fnSrc.indexOf('const cell ='), fnSrc.indexOf('const usd =')) + '; return { cell };')();
+  assert.deepEqual(['=1+1', '+1', '-1', '@x', ' =HYPERLINK("http://x","y")', 'a,b', 'say "hi"', 'two\nlines', 'Box [Set]', 12, '\t=1'].map(cell),
+    ["'=1+1", "'+1", "'-1", "'@x", `"'=HYPERLINK(""http://x"",""y"")"`, '"a,b"', '"say ""hi"""', 'two lines', 'Box [Set]', '12', "'=1"]);
+});
+await test('the refresh job reads the units taken with its key; no key set, a wrong key or no key at all gets nothing', async () => {
+  sql(stock, 'DELETE FROM taken');
+  await post(order({ store: 'Card Co.', items: [altLine(P80N, 'Cent', 2)] }), { dev: stock });
+  const ask = async (dev, body, headers = {}) => { const r = await fetch(dev.base + '/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); return [r.status, await r.json()]; };
+  const [status, got] = await ask(keyed, { orders: KEY });
+  assert.equal(status, 200);
+  assert.deepEqual(got.taken.map(({ ord, t, ...rest }) => [typeof ord, typeof t, rest]), [['string', 'number', { list: P80N, rowId: P80N + '\nCent', qty: 2, qty0: 3, store: 'Card Co.' }]]);
+  for (const key of ['', 'k'.repeat(31), 'k'.repeat(33), KEY.toUpperCase()]) assert.deepEqual(await ask(keyed, { orders: key }), [403, { ok: false, error: 'Wrong key' }]);
+  assert.deepEqual(await ask(stock, { orders: KEY }), [503, { ok: false, error: 'Not set up' }]);
+  for (const body of [{ orders: 5 }, { orders: null }, { orders: [KEY] }, order()]) assert.equal((await ask(keyed, body))[0], 403); // no Origin and no key: as before
+  assert.equal((await ask(keyed, { orders: KEY }, { 'Content-Type': 'text/plain' }))[0], 415);
+  sql(stock, 'DELETE FROM taken');
+});
+stock.stop(); keyed.stop();
 
 // ---- What are you out of? ---- Two servers on one database: `before` has the stock of one day, `after` that of the next.
 for (const dev of [main, noStore, noTrust, alt, noSecrets, ...unset, v6]) dev.stop(); // not needed any more

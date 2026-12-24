@@ -1,7 +1,10 @@
-// POST /api/order : mails the order to the owner and, when the buyer gave an email, a confirmation to the buyer. With `wanted` in the
-// body it is no order but a wish, or the check for wishes that are in stock now; both mail the owner only.
-// Public endpoint that sends mail from the owner's domain to a caller-supplied address, so: nothing the client
-// sends reaches the buyer's mail at all: it holds fixed lines and products, stock and prices from the snapshot.
+// POST /api/order : takes the ordered units off the site (table `taken`), mails the order to the owner and, when the buyer gave an email, a
+// confirmation to the buyer; both mails carry the order as a CSV. With `wanted` in the body it is no order but a wish, or the check for wishes
+// that are in stock now; both mail the owner only. With `orders` (the key of the refresh job) it answers the units taken and not moved yet.
+// GET /api/order : how many of each row with ordered units can still be ordered; the page puts these over the stock file.
+// Public endpoint that sends mail from the owner's domain to a caller-supplied address, so: the text of the buyer's mail holds nothing the
+// client sent, only fixed lines and products, stock and prices from the snapshot. One exception (Rahim, 2026-12-24): the CSV, the same file
+// in both mails, names the store, as nameRule passed it (80 characters, no link, no address). No name, phone, email or note is in it.
 import { WorkerMailer } from 'worker-mailer';
 // The same file the page fetches. One deploy publishes both, so page and function cannot disagree.
 import snapshot from '../../site/snapshot.json';
@@ -49,6 +52,10 @@ const ALL = [...STOCK].flatMap(([list, byName]) => [...byName.values()].filter((
 
 // What the page shows as in stock, for the wishes: by number, or by name when a product is back under another number.
 const HERE = snapshot.portfolios.filter((p) => TABS[p.name]).flatMap((p) => p.items.filter((i) => i.qty > 0 && priceCents(i, TABS[p.name].rate) > 0));
+// What a row is called in `taken` and in the caps: its rowId. A row from before rowId (test stock): its list and name.
+const keyOf = (list, it) => it.rowId ?? list + '\n' + String(it.name).trim();
+// key -> stock in the file, every row of both lists: what `taken` is compared with.
+const QTY = JSON.stringify(Object.fromEntries([...STOCK].flatMap(([list, byName]) => [...byName.values()].filter(Boolean).map((it) => [keyOf(list, it), it.qty]))));
 const hereOf = (id) => HERE.filter((i) => i.productId === id || String(i.name).trim() === PRODUCTS[id]);
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
@@ -125,7 +132,7 @@ function validate(body) {
     seen.add(line.portfolio + '\n' + key);
     if (!Number.isInteger(line.qty) || line.qty < 1 || line.qty > item.qty) bad('A quantity is more than what is in stock now. ' + CHANGED);
     // Name and price are the server's. line.priceEach is never read.
-    return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate) };
+    return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate), list: line.portfolio, key: keyOf(line.portfolio, item), item };
   });
   checkMinimum(lines);
   return { name, store: storeName, phone: phone.trim(), email, note: cleanText(note), lines };
@@ -184,6 +191,70 @@ async function countOrder(db, ip, email, limits = LIMITS, kind = '', what = 'ord
     : c.total >= limits.all ? `Too many ${what} today. Please try again tomorrow.` : 'Too many orders for this email today.');
 }
 
+// ---- Ordered units leave the site at once ----
+// One row per order line. A row is live until the stock file shows that its units left the store list (Rahim moves them into the store's
+// Collectr portfolio and the refresh publishes that); nothing is ever put back from here.
+// What the list should hold once every open order of a row is moved: the stock when the first of them came in, less all their units.
+const LEFT = (x) => `(SELECT (SELECT o.qty0 FROM taken o WHERE o.rowId = ${x} ORDER BY o.t, o.id LIMIT 1) - SUM(s.qty) FROM taken s WHERE s.rowId = ${x})`;
+// The stock file is at or under that: the units are gone from the list, so its rows end. ?1: QTY. A row that left the file counts as 0.
+// (A product that the refresh leaves off the store for another reason ends its rows too: back on the store, units not moved yet can be ordered again.)
+// ponytail: stock that Rahim adds to or takes from a row while an order of it is open is not told apart from a move: until the rows end the page
+// shows too few after a restock and too many after a sale elsewhere; per-order moved marks from the job if that ever bites.
+const ENDED = `DELETE FROM taken WHERE id IN (SELECT t.id FROM taken t WHERE COALESCE((SELECT value FROM json_each(?1) WHERE key = t.rowId), 0) <= ${LEFT('t.rowId')})`;
+// A deployment under an address of its own (an older one, a preview) has another stock file and the same database: it ends no rows.
+const oldCopy = (host) => /^[^.]+\.[^.]+\.pages\.dev\.?$/.test(host);
+
+// Takes every line of the order off the site, or none and refuses. One batch = one transaction, and a line goes in only while its units are
+// there, so two orders arriving at once cannot both get the last unit.
+async function take(db, ord, order, host) {
+  const now = Date.now();
+  const put = db.prepare(`INSERT INTO taken (ord, list, rowId, qty, qty0, store, t) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7
+    WHERE ?4 <= MIN(?5, COALESCE(${LEFT('?3')}, ?5))`);
+  const done = await db.batch([
+    ...(oldCopy(host) ? [] : [db.prepare(ENDED).bind(QTY)]),
+    ...order.lines.map((l) => put.bind(ord, l.list, l.key, l.qty, l.item.qty, order.store ?? order.name, now)),
+    db.prepare('DELETE FROM taken WHERE ord = ?1 AND (SELECT COUNT(*) FROM taken WHERE ord = ?1) < ?2').bind(ord, order.lines.length),
+  ]);
+  if (done.at(-1).meta.changes > 0 || done.slice(-1 - order.lines.length, -1).some((r) => r.meta.changes !== 1)) bad('A quantity is more than what is in stock now. ' + CHANGED);
+}
+const untake = (db, ord) => db.prepare('DELETE FROM taken WHERE ord = ?1').bind(ord).run().catch((e) => console.error('taken rows of a failed order left:', e.message));
+
+// GET: rowId -> how many can still be ordered, only for rows with ordered units. Numbers only. No database: none, the page shows the file.
+async function caps(db, host) {
+  try {
+    const [rows] = (await db.batch([
+      ...(oldCopy(host) ? [] : [db.prepare(ENDED).bind(QTY)]),
+      db.prepare(`SELECT t.rowId AS k, MAX(0, ${LEFT('t.rowId')}) AS n FROM taken t GROUP BY t.rowId`),
+    ])).slice(-1);
+    return Object.fromEntries(rows.results.map((r) => [r.k, r.n]));
+  } catch (e) { console.error('taken not read:', e.message); return {}; }
+}
+
+// For the refresh job: every unit taken and not moved yet. The key is a Pages secret, 32 characters or more; both are hashed, so the compare takes the same time.
+async function orders(key, env) {
+  if (typeof env.ORDERS_KEY !== 'string' || env.ORDERS_KEY.length < 32) throw new Refuse(503, 'Not set up');
+  const [a, b] = await Promise.all([hash(key), hash(env.ORDERS_KEY)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  if (diff) throw new Refuse(403, 'Wrong key');
+  return { taken: (await env.DB.prepare('SELECT ord, list, rowId, qty, qty0, store, t FROM taken ORDER BY t, id').all()).results };
+}
+
+// ---- The order as a sheet for both sides ----
+// Rahim prints it: short headers, money with 2 decimals, totals at the bottom, no links. The server's own text and figures, and of what the
+// client sent the store name alone, because the buyer gets the same file. Never a cost. A cell that a spreadsheet would read as a formula gets a ' in front.
+const cell = (v) => { const s = clean(v).replace(/^[=+\-@]/, "'$&"); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+const usd = (c) => (c / 100).toFixed(2);
+function sheet(ord, { store, lines }) {
+  const rows = lines.map(({ item: i, tab, qty, cents: c }) => [[i.set, i.name, i.variant].filter(Boolean).map(clean).join(' - '),
+    num(i.tcg) == null ? '' : usd(cents(i.tcg)), usd(cents(i.market)), usd(cents(num(i.tcg) == null ? i.market : (i.market + i.tcg) / 2)), tab, usd(c), qty, usd(c * qty)]);
+  return [['Store', store ?? '(not given)'], ['Order date', new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', dateStyle: 'long' })], ['Order id', ord],
+    ['Prices as of', snapshot.asOf ?? '', 'TCGplayer ' + (snapshot.tcgAsOf ?? '')], [],
+    ['Product', 'TCGplayer Market', 'Collectr Market', 'Average Market', 'Percent', 'Price', 'Qty', 'Line total'],
+    ...rows, ['Grand total', '', '', '', '', '', '', usd(totalCents(lines))]].map((r) => r.map(cell).join(',') + '\r\n').join('');
+}
+const b64 = (s) => { let out = ''; for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b); return btoa(out); };
+
 // ---- What are you out of? ----
 const needMail = (env) => { if (!env.SMTP_USER || !env.SMTP_PASS || !EMAIL.test(env.ORDER_TO || '')) throw new Refuse(500, 'Order mail is not set up'); };
 // TLS from the first byte, always (the library cannot require STARTTLS, so there is no other mode).
@@ -219,7 +290,7 @@ function wishOf(w) {
 
 async function wanted(w, env, host, ip) {
   // A deployment under an address of its own (an older one, a preview) has another stock file and the same database.
-  if (/^[^.]+\.[^.]+\.pages\.dev\.?$/.test(host)) throw new Refuse(403, 'This is an old copy of the page.');
+  if (oldCopy(host)) throw new Refuse(403, 'This is an old copy of the page.');
   needMail(env);
   return w === 'check' ? tellWishes(env) : saveWish(wishOf(w), env, ip);
 }
@@ -284,8 +355,8 @@ async function tellWishes(env) {
 export async function onRequest(context) {
   const { request, env } = context;
   const origin = request.headers.get('origin');
-  let own = null;
-  try { own = new URL(request.url).origin; } catch {}
+  let own = null, host = '';
+  try { ({ origin: own, hostname: host } = new URL(request.url)); } catch {}
   const allowed = origin != null && (ALLOWED_ORIGINS.includes(origin) || origin === own);
   const cors = allowed ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors } });
@@ -294,21 +365,27 @@ export async function onRequest(context) {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { ...cors, 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400' } });
     }
+    // The page's own GET may carry no Origin; one from another site is refused.
+    if (request.method === 'GET') return origin == null || allowed ? json(200, { ok: true, caps: await caps(env.DB, host) }) : json(403, { ok: false, error: 'Origin not allowed' });
     if (request.method !== 'POST') throw new Refuse(405, 'POST only');
-    if (!allowed) throw new Refuse(403, 'Origin not allowed');
+    if (!allowed && origin != null) throw new Refuse(403, 'Origin not allowed');
     if (!/^application\/json\b/i.test(request.headers.get('content-type') || '')) throw new Refuse(415, 'JSON only');
     if (Number(request.headers.get('content-length')) > MAX_BODY) throw new Refuse(413, 'Order is too large');
     const raw = await request.text();
     if (new TextEncoder().encode(raw).length > MAX_BODY) throw new Refuse(413, 'Order is too large');
     let body;
-    try { body = JSON.parse(raw); } catch { bad('Bad request'); }
+    try { body = JSON.parse(raw); } catch { if (allowed) bad('Bad request'); }
+    // No Origin at all: no browser. Only the refresh job, with its key.
+    const job = body && typeof body === 'object' && typeof body.orders === 'string';
+    if (!allowed && !job) throw new Refuse(403, 'Origin not allowed');
+    if (job) return json(200, { ok: true, ...await orders(body.orders, env) });
 
     // Honeypot: a filled "website" is a bot. It gets the same answer as a real order and nothing is sent.
     if (body && typeof body === 'object' && body.website !== undefined && body.website !== '') return json(200, { ok: true });
 
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     if (body && typeof body === 'object' && body.wanted) {
-      const work = wanted(body.wanted, env, new URL(request.url).hostname, ip);
+      const work = wanted(body.wanted, env, host, ip);
       // Goes on when the caller hangs up, for up to 30 s more: enough for a usual mail and its mark, not for the slowest one (LEASE).
       context.waitUntil(work.catch(() => {}));
       return json(200, { ok: true, ...await work });
@@ -327,19 +404,35 @@ export async function onRequest(context) {
       console.error('rate store unavailable, buyer confirmation off for this order:', e.message);
     }
 
+    // Off the site before any mail. If the database cannot be reached the order is still mailed, and the mail says that the stock stayed.
+    const ord = crypto.randomUUID().slice(0, 8);
+    let takenOk = true;
+    try {
+      await take(env.DB, ord, order, host);
+    } catch (e) {
+      if (e instanceof Refuse) throw e;
+      takenOk = false;
+      console.error('stock not taken off the site for this order:', e.message);
+    }
+
     const list = orderLines(order.lines);
+    const attachments = [{ filename: `order-${ord}.csv`, content: b64(sheet(ord, order)), mimeType: 'text/csv' }];
     try {
       mailer = await connect(env); // one connection for both mails
       await mailer.send({
         from: FROM, to: env.ORDER_TO, reply: order.email || undefined,
         subject: 'Pokemon order: ' + (order.store == null ? order.name : `${order.store} (${order.name})`),
-        text: ['New Pokemon order', '', 'Name: ' + order.name, 'Store: ' + (order.store ?? '(not given)'), 'Phone: ' + order.phone, 'Email: ' + (order.email || '(none given)'),
+        attachments,
+        text: ['New Pokemon order', '', 'Order: ' + ord, 'Name: ' + order.name, 'Store: ' + (order.store ?? '(not given)'), 'Phone: ' + order.phone, 'Email: ' + (order.email || '(none given)'),
           'Note: ' + (order.note || '(none)'), '', list, '',
+          takenOk ? `These products are off the site now and stay off until they leave the Collectr store list. To put them back, ask for order ${ord} to be released.`
+            : 'The stock was NOT taken off the site: the database could not be reached. Another store can still order these products.', '',
           `Prices from the list as of ${clean(snapshot.asOf)} (TCGplayer ${clean(snapshot.tcgAsOf)}).`, 'Sent from IP ' + clean(ip),
           'Buyer confirmation: ' + (!order.email ? 'none, no buyer email.' : storeOk ? 'attempted right after this mail.' : 'not sent, the rate store was unavailable.')].join('\n'),
       });
     } catch (e) {
       console.error('order mail failed:', e.message);
+      if (takenOk) await untake(env.DB, ord);
       throw new Refuse(502, 'The order could not be sent. Please try again.');
     }
 
@@ -347,8 +440,8 @@ export async function onRequest(context) {
       try {
         await mailer.send({
           from: FROM, to: order.email, reply: FROM, subject: 'Your Pokemon order', // a buyer's reply goes to the order mailbox
-          headers: { 'Auto-Submitted': 'auto-generated' },
-          // No client text at all here, not even the name: fixed lines and the server's product lines only.
+          headers: { 'Auto-Submitted': 'auto-generated' }, attachments,
+          // No client text at all in this text, not even the name: fixed lines and the server's product lines only. (The CSV names the store: see the top.)
           text: ['Hi,', '', 'Thanks for your order. This is what we received:', '', list, '',
             'Delivery and payment are in person. Check everything before you pay, and hand back anything you don\'t want. Pay cash or Zelle. Once you pay, all sales are final.', 'Rahim will call you from (650) 484-6374 to confirm before delivery.', '',
             'If you did not place this order, you can ignore this email.'].join('\n'),

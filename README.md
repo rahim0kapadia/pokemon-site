@@ -4,9 +4,9 @@ The order page for Pokemon products and its order-mail function, as one Cloudfla
 
 - `site/index.html`: the page, edited by hand here (it is the source; its `ORDER_ENDPOINT` is `/api/order`). `site/snapshot.json`: products, stock and market prices. The page fetches it and the function imports it, so one deploy serves both from the same file. The daily job writes `landed` on each product, the Tampa day it was in stock for the first time ever (`YYYY-MM-DD`) or null, and the page shows the last 7 days under "Just landed".
 - `site/fonts/`: the three fonts of the page (Yellowtail, League Gothic, Jost), cut down to Latin characters, each with its licence file.
-- `functions/api/order.js`: `POST /api/order`. Checks the order against the snapshot, computes the prices itself, refuses an order under the minimum (`MINIMUM`, in whole dollars, the same in the page; while the whole stock is worth less, an order of the whole stock passes), mails the order to the owner and, when the buyer gave an email, a plain-text confirmation to the buyer. Mail goes out by SMTP with TLS from the first byte.
+- `functions/api/order.js`: `POST /api/order`. Checks the order against the snapshot, computes the prices itself, refuses an order under the minimum (`MINIMUM`, in whole dollars, the same in the page; while the whole stock is worth less, an order of the whole stock passes), takes the ordered units off the site (table `taken`, see "An order takes its units off the site" below), mails the order to the owner and, when the buyer gave an email, a plain-text confirmation to the buyer; both mails carry the order as `order-<number>.csv`. Mail goes out by SMTP with TLS from the first byte. `GET /api/order` answers how many of each row with ordered units are left; the page puts that over the stock file.
 - `site/products.json`: number and name of every product ever published. The page offers those that are not in stock now under "What are you out of?", and the function takes no other number. The daily job adds the products of each publish; a test fails when a product of `site/snapshot.json` is not in it. Without this file the page shows no such form.
-- `schema.sql`: the D1 tables: `hits` behind the limits (5 orders per IP per hour, 3 per buyer email per day, 100 per day in total; wishes are counted apart, 3 per IP per hour and 30 per day), and `wanted` with the wishes (below).
+- `schema.sql`: the D1 tables: `hits` behind the limits (5 orders per IP per hour, 3 per buyer email per day, 100 per day in total; wishes are counted apart, 3 per IP per hour and 30 per day), `wanted` with the wishes (below), and `taken` with the units that orders took off the site.
 - `wrangler.toml`: project name, the published folder, the D1 binding. No secret.
 - `scripts/refresh-snapshot.mjs`: copies a new snapshot to `site/snapshot.json` (`node scripts/refresh-snapshot.mjs [snapshot.json]`). The source is the argument, else `SNAPSHOT_FROM`, else `/home/dev/scratch/pokemon-site-1213/collectr/snapshot.json`; it fails, leaving `site/snapshot.json` as it was, if that file is missing, is not valid JSON, has no `portfolios` list, has 0 product rows, has a row that is not a product (each portfolio needs a `name` and an `items` list; each item a `name`, a whole `qty` of 0 or more, `market` a number above 0, and `tcg` a number of 0 or more or null) or has neither of the two lists the page shows (`Pops min 80%`, `Pops min 85%`); the message names the first fault. A price refresh is: run it, test, deploy. The tests read only `site/snapshot.json`.
 
@@ -68,6 +68,18 @@ npx wrangler pages secret put ORDER_TO --project-name pokemon-store
 3. The CNAME at the DNS provider: host `pokemon`, value the project's pages.dev subdomain.
 4. A new deploy (`npx wrangler pages deploy --branch main` from a checkout of main). A secret takes effect only in a deployment made after it was set: "When setting secrets with Wrangler or in the Cloudflare dashboard, it needs to be done before a deployment that uses those secrets." (https://developers.cloudflare.com/pages/functions/bindings/)
 
+## An order takes its units off the site
+
+An order is refused when its units are not there any more; otherwise one row per line goes into `taken` before any mail, and the page (through `GET /api/order`) and every later order see that many fewer, at once. The order mail names the order (`Order: 3f9a21c4`). A row ends by itself when a published stock file shows the units gone from the store list in Collectr; nothing is ever put back by itself. To put an order's units back on the site:
+
+```
+npx wrangler d1 execute pokemon-store-rate --remote --command "DELETE FROM taken WHERE ord = '3f9a21c4'"
+```
+
+The sheet (`order-<number>.csv`, the same file in both mails): store, order date, order number, the time of the prices, then per product the TCGplayer market price, the Collectr market price, their average, the percent, the price, the quantity and the line total, and a grand total. Of what the buyer typed it holds the store name only. Never a cost.
+
+The refresh job reads the units taken and not moved yet with `POST /api/order` and the body `{"orders": "<key>"}`. The key is the Pages secret `ORDERS_KEY`, 32 characters or more (`npx wrangler pages secret put ORDERS_KEY --project-name pokemon-store`, then a new deploy); without it that request is answered 503 and everything else works.
+
 ## Deploy
 
 With `CLOUDFLARE_EMAIL`, `CLOUDFLARE_API_KEY` and `CLOUDFLARE_ACCOUNT_ID` in the environment of the command (never in a file of this repo):
@@ -79,4 +91,4 @@ npx wrangler d1 execute pokemon-store-rate --remote --file schema.sql      # BEF
 npx wrangler pages deploy --branch main                                    # every release, from a checkout of main
 ```
 
-The real `database_id` must be in `wrangler.toml` and `schema.sql` must be applied before the first `wrangler pages deploy`. A function whose database is missing or has no table still mails every order to the owner, but applies no limit and sends no buyer confirmation. Without the table `wanted` alone, orders are as always and a wish is refused.
+The real `database_id` must be in `wrangler.toml` and `schema.sql` must be applied before the first `wrangler pages deploy`. A function whose database is missing or has no table still mails every order to the owner, but applies no limit and sends no buyer confirmation. Without the table `wanted` alone, orders are as always and a wish is refused. Without the table `taken` alone, an order is mailed, takes no stock off the site, and its mail says so.
