@@ -49,13 +49,13 @@ const STOCK = new Map(snapshot.portfolios.filter((p) => TABS[p.name]).map((p) =>
   }
   return [p.name, byName];
 }));
+// What a row is called in `taken` and in the caps: its rowId. A row from before rowId (test stock): its list and name.
+const keyOf = (list, it) => it.rowId ?? list + '\n' + String(it.name).trim();
 // Everything that can be ordered, both lists.
-const ALL = [...STOCK].flatMap(([list, byName]) => [...byName.values()].filter((it) => it && it.qty > 0).map((it) => ({ qty: it.qty, cents: priceCents(it, TABS[list].rate) })));
+const STOCKED = [...STOCK].flatMap(([list, byName]) => [...byName.values()].filter((it) => it && it.qty > 0).map((it) => ({ key: keyOf(list, it), qty: it.qty, cents: priceCents(it, TABS[list].rate) })));
 
 // What the page shows as in stock, for the wishes: by number, or by name when a product is back under another number.
 const HERE = snapshot.portfolios.filter((p) => TABS[p.name]).flatMap((p) => p.items.filter((i) => i.qty > 0 && priceCents(i, TABS[p.name].rate) > 0));
-// What a row is called in `taken` and in the caps: its rowId. A row from before rowId (test stock): its list and name.
-const keyOf = (list, it) => it.rowId ?? list + '\n' + String(it.name).trim();
 // key -> stock in the file, every row of both lists: what `taken` is compared with.
 const QTY = JSON.stringify(Object.fromEntries([...STOCK].flatMap(([list, byName]) => [...byName.values()].filter(Boolean).map((it) => [keyOf(list, it), it.qty]))));
 const hereOf = (id) => HERE.filter((i) => i.productId === id || String(i.name).trim() === PRODUCTS[id]);
@@ -91,10 +91,12 @@ const cleanText = (s) => s.replace(/\r\n?/g, '\n').replace(/[^\S\n]|[\u0000-\u00
 // The usual cause of the two stock refusals: a page left open across the daily stock refresh.
 const CHANGED = 'The stock has changed since the page was opened: reload the page to see what is left.';
 
-// Under the minimum an order passes only when the whole stock is worth less than it and the order holds the whole stock.
-function checkMinimum(lines) {
+// Under the minimum an order passes only when all that is LEFT is worth less than it and the order holds all of that. Left: the stock file less
+// the units of open orders, the number the page shows (caps). The database cannot be read: the whole stock file counts.
+async function checkMinimum(lines, db, host) {
   const min = MINIMUM * 100, total = totalCents(lines), units = (all) => all.reduce((n, l) => n + l.qty, 0);
   if (total >= min) return;
+  const cap = await caps(db, host), ALL = STOCKED.map((a) => ({ ...a, qty: cap[a.key] ?? a.qty }));
   const least = 'The minimum order is $' + MINIMUM.toLocaleString('en-US'), comes = ' This order comes to ' + money(total) + '.';
   if (totalCents(ALL) >= min) bad(least + '.' + comes);
   if (units(lines) < units(ALL)) bad(least + '. All our stock together is less, so an order has to take all of it.' + comes);
@@ -136,7 +138,6 @@ function validate(body) {
     // Name and price are the server's. line.priceEach is never read.
     return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate), list: line.portfolio, key: keyOf(line.portfolio, item), item };
   });
-  checkMinimum(lines);
   return { name, store: storeName, phone: phone.trim(), email, note: cleanText(note), lines };
 }
 
@@ -268,13 +269,20 @@ async function orders(body, env) {
 // client sent the store name alone, because the buyer gets the same file. Never a cost. A cell that a spreadsheet would read as a formula gets a ' in front.
 const cell = (v) => { const s = clean(v).replace(/^[=+\-@]/, "'$&"); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const usd = (c) => (c / 100).toFixed(2);
+// "2026-12-25 02:06 UTC", as the stock file has it, in the store's own time: "Dec 24, 2026, 9:06 PM ET". Anything else stays as it is.
+const eastern = (t) => {
+  const d = new Date(String(t ?? '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC$/, '$1T$2:00Z'));
+  return /UTC$/.test(String(t)) && !isNaN(d) ? d.toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }) + ' ET' : String(t ?? '');
+};
+// The product as a person calls it: Collectr's catch-all set and the plain variant say nothing.
+const NOISE = new Set(['Miscellaneous Cards & Products', 'Normal']);
 function sheet(ord, { store, lines }) {
-  const rows = lines.map(({ item: i, tab, qty, cents: c }) => [[i.set, i.name, i.variant].filter(Boolean).map(clean).join(' - '),
+  const rows = lines.map(({ item: i, tab, qty, cents: c }) => [[i.set, i.name, i.variant].filter(Boolean).map(clean).filter((x) => !NOISE.has(x)).join(' - '), i.description ?? '',
     num(i.tcg) == null ? '' : usd(cents(i.tcg)), usd(cents(i.market)), usd(cents(num(i.tcg) == null ? i.market : (i.market + i.tcg) / 2)), tab, usd(c), qty, usd(c * qty)]);
   return [['Store', store ?? '(not given)'], ['Order date', new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', dateStyle: 'long' })], ['Order id', ord],
-    ['Prices as of', snapshot.asOf ?? '', 'TCGplayer ' + (snapshot.tcgAsOf ?? '')], [],
-    ['Product', 'TCGplayer Market', 'Collectr Market', 'Average Market', 'Percent', 'Price', 'Qty', 'Line total'],
-    ...rows, ['Grand total', '', '', '', '', '', '', usd(totalCents(lines))]].map((r) => r.map(cell).join(',') + '\r\n').join('');
+    ['Prices as of', eastern(snapshot.asOf), 'TCGplayer ' + eastern(snapshot.tcgAsOf)], [],
+    ['Product', 'Description', 'TCGplayer Market', 'Collectr Market', 'Average Market', 'Percent', 'Price', 'Qty', 'Line total'],
+    ...rows, ['Grand total', '', '', '', '', '', '', '', usd(totalCents(lines))]].map((r) => r.map(cell).join(',') + '\r\n').join('');
 }
 const b64 = (s) => { let out = ''; for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b); return btoa(out); };
 
@@ -415,6 +423,7 @@ export async function onRequest(context) {
     }
 
     const order = validate(body);
+    await checkMinimum(order.lines, env.DB, host);
     needMail(env);
 
     // Rate limit. If the store cannot be reached the order still reaches the owner, but no mail goes to a caller-supplied address.
