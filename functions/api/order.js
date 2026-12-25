@@ -269,13 +269,20 @@ async function orders(body, env) {
 // client sent the store name alone, because the buyer gets the same file. Never a cost. A cell that a spreadsheet would read as a formula gets a ' in front.
 const cell = (v) => { const s = clean(v).replace(/^[=+\-@]/, "'$&"); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const usd = (c) => (c / 100).toFixed(2);
+// "2026-12-25 02:06 UTC", as the stock file has it, in the store's own time: "Dec 24, 2026, 9:06 PM ET". Anything else stays as it is.
+const eastern = (t) => {
+  const d = new Date(String(t ?? '').replace(/^(\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC$/, '$1T$2:00Z'));
+  return /UTC$/.test(String(t)) && !isNaN(d) ? d.toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }) + ' ET' : String(t ?? '');
+};
+// The product as a person calls it: Collectr's catch-all set and the plain variant say nothing.
+const NOISE = new Set(['Miscellaneous Cards & Products', 'Normal']);
 function sheet(ord, { store, lines }) {
-  const rows = lines.map(({ item: i, tab, qty, cents: c }) => [[i.set, i.name, i.variant].filter(Boolean).map(clean).join(' - '),
+  const rows = lines.map(({ item: i, tab, qty, cents: c }) => [[i.set, i.name, i.variant].filter(Boolean).map(clean).filter((x) => !NOISE.has(x)).join(' - '), i.description ?? '',
     num(i.tcg) == null ? '' : usd(cents(i.tcg)), usd(cents(i.market)), usd(cents(num(i.tcg) == null ? i.market : (i.market + i.tcg) / 2)), tab, usd(c), qty, usd(c * qty)]);
   return [['Store', store ?? '(not given)'], ['Order date', new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', dateStyle: 'long' })], ['Order id', ord],
-    ['Prices as of', snapshot.asOf ?? '', 'TCGplayer ' + (snapshot.tcgAsOf ?? '')], [],
-    ['Product', 'TCGplayer Market', 'Collectr Market', 'Average Market', 'Percent', 'Price', 'Qty', 'Line total'],
-    ...rows, ['Grand total', '', '', '', '', '', '', usd(totalCents(lines))]].map((r) => r.map(cell).join(',') + '\r\n').join('');
+    ['Prices as of', eastern(snapshot.asOf), 'TCGplayer ' + eastern(snapshot.tcgAsOf)], [],
+    ['Product', 'Description', 'TCGplayer Market', 'Collectr Market', 'Average Market', 'Percent', 'Price', 'Qty', 'Line total'],
+    ...rows, ['Grand total', '', '', '', '', '', '', '', usd(totalCents(lines))]].map((r) => r.map(cell).join(',') + '\r\n').join('');
 }
 const b64 = (s) => { let out = ''; for (const b of new TextEncoder().encode(s)) out += String.fromCharCode(b); return btoa(out); };
 

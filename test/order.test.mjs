@@ -652,14 +652,14 @@ await test('the sheet: one CSV in both mails, the server\'s figures and the stor
   assert.equal(rows[0], `Store,"'+Card, Co."`); // as nameRule passed it, quoted, and no formula
   assert.match(rows[1], /^Order date,"[A-Z][a-z]+ \d{1,2}, \d{4}"$/);
   assert.equal(rows[2], 'Order id,' + ord);
-  assert.equal(rows[3], `Prices as of,${snapshot.asOf},TCGplayer ${snapshot.tcgAsOf}`);
+  assert.match(rows[3], /^Prices as of,"[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M ET","TCGplayer [A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d [AP]M ET"$/);
   assert.equal(rows[4], '');
-  assert.equal(rows[5], 'Product,TCGplayer Market,Collectr Market,Average Market,Percent,Price,Qty,Line total');
+  assert.equal(rows[5], 'Product,Description,TCGplayer Market,Collectr Market,Average Market,Percent,Price,Qty,Line total');
   const f = (n) => n.toFixed(2), avg = (i) => Math.round((i.tcg == null ? i.market : (i.market + i.tcg) / 2) * 100 + 1e-9) / 100;
   const want = (i, pct, rate, qty) => [i.tcg == null ? '' : f(i.tcg), f(i.market), f(avg(i)), pct, f(price(i, rate)), qty, f(price(i, rate) * qty)].join(',');
-  assert.ok(rows[6].endsWith(',' + want(both, '80%', 0.8, 2)) && rows[6].includes(both.name.trim()) && rows[6].includes(both.set), rows[6]);
+  assert.ok(rows[6].endsWith(',' + want(both, '80%', 0.8, 2)) && rows[6].includes(both.name.trim()) && !/Miscellaneous Cards & Products| - Normal/.test(a), rows[6]);
   assert.ok(rows[7].endsWith(',' + want(alone, '85%', 0.85, 1)), rows[7]);
-  assert.equal(rows[8], 'Grand total,,,,,,,' + f(price(both, 0.8) * 2 + price(alone, 0.85)));
+  assert.equal(rows[8], 'Grand total,,,,,,,,' + f(price(both, 0.8) * 2 + price(alone, 0.85)));
   assert.deepEqual(rows.slice(9), ['']);
   assert.ok(!/Ash|Ketchum|SECRET|010-0199|sheet@|cost|margin|http/i.test(a), a);
   // no store given (an old page): said so
@@ -670,6 +670,18 @@ await test('the sheet: one CSV in both mails, the server\'s figures and the stor
   const { cell } = new Function(fnSrc.slice(fnSrc.indexOf('const CONTROL'), fnSrc.indexOf('// Mirrored in the page (site/index.html)')) + fnSrc.slice(fnSrc.indexOf('const cell ='), fnSrc.indexOf('const usd =')) + '; return { cell };')();
   assert.deepEqual(['=1+1', '+1', '-1', '@x', ' =HYPERLINK("http://x","y")', 'a,b', 'say "hi"', 'two\nlines', 'Box [Set]', 12, '\t=1'].map(cell),
     ["'=1+1", "'+1", "'-1", "'@x", `"'=HYPERLINK(""http://x"",""y"")"`, '"a,b"', '"say ""hi"""', 'two lines', 'Box [Set]', '12', "'=1"]);
+});
+await test('the sheet: a product by the name a person uses, its description, and the price times in Eastern time', async () => {
+  const item = (over) => ({ qty: 1, market: 10, tcg: 10, set: 'Miscellaneous Cards & Products', variant: 'Normal', ...over });
+  const dev = await startDev({ root: copyProject('csv-names', 1, { asOf: '2026-12-25 02:06 UTC', tcgAsOf: '2026-07-01 16:30 UTC', portfolios: [
+    { name: 'Pops min 80%', items: [item({ name: 'Tin ', description: 'A tin, with "5" packs' }), item({ name: 'Box', set: 'SV: 151', variant: 'Holofoil' })] }, { name: 'Pops min 85%', items: [] }] }) });
+  try {
+    await post(order({ items: [part('Tin', 1), part('Box', 1)] }), { dev });
+    const rows = csvOf(mails[0]).split('\r\n');
+    assert.equal(rows[3], 'Prices as of,"Dec 24, 2026, 9:06 PM ET","TCGplayer Jul 1, 2026, 12:30 PM ET"'); // winter and summer time
+    assert.equal(rows[6], 'Tin,"A tin, with ""5"" packs",10.00,10.00,10.00,80%,8.00,1,8.00');
+    assert.equal(rows[7], 'SV: 151 - Box - Holofoil,,10.00,10.00,10.00,80%,8.00,1,8.00');
+  } finally { dev.stop(); }
 });
 await test('the refresh job reads the units taken with its key; no key set, a wrong key or no key at all gets nothing', async () => {
   sql(stock, 'DELETE FROM taken');
