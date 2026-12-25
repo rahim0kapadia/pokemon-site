@@ -49,13 +49,13 @@ const STOCK = new Map(snapshot.portfolios.filter((p) => TABS[p.name]).map((p) =>
   }
   return [p.name, byName];
 }));
+// What a row is called in `taken` and in the caps: its rowId. A row from before rowId (test stock): its list and name.
+const keyOf = (list, it) => it.rowId ?? list + '\n' + String(it.name).trim();
 // Everything that can be ordered, both lists.
-const ALL = [...STOCK].flatMap(([list, byName]) => [...byName.values()].filter((it) => it && it.qty > 0).map((it) => ({ qty: it.qty, cents: priceCents(it, TABS[list].rate) })));
+const STOCKED = [...STOCK].flatMap(([list, byName]) => [...byName.values()].filter((it) => it && it.qty > 0).map((it) => ({ key: keyOf(list, it), qty: it.qty, cents: priceCents(it, TABS[list].rate) })));
 
 // What the page shows as in stock, for the wishes: by number, or by name when a product is back under another number.
 const HERE = snapshot.portfolios.filter((p) => TABS[p.name]).flatMap((p) => p.items.filter((i) => i.qty > 0 && priceCents(i, TABS[p.name].rate) > 0));
-// What a row is called in `taken` and in the caps: its rowId. A row from before rowId (test stock): its list and name.
-const keyOf = (list, it) => it.rowId ?? list + '\n' + String(it.name).trim();
 // key -> stock in the file, every row of both lists: what `taken` is compared with.
 const QTY = JSON.stringify(Object.fromEntries([...STOCK].flatMap(([list, byName]) => [...byName.values()].filter(Boolean).map((it) => [keyOf(list, it), it.qty]))));
 const hereOf = (id) => HERE.filter((i) => i.productId === id || String(i.name).trim() === PRODUCTS[id]);
@@ -91,10 +91,12 @@ const cleanText = (s) => s.replace(/\r\n?/g, '\n').replace(/[^\S\n]|[\u0000-\u00
 // The usual cause of the two stock refusals: a page left open across the daily stock refresh.
 const CHANGED = 'The stock has changed since the page was opened: reload the page to see what is left.';
 
-// Under the minimum an order passes only when the whole stock is worth less than it and the order holds the whole stock.
-function checkMinimum(lines) {
+// Under the minimum an order passes only when all that is LEFT is worth less than it and the order holds all of that. Left: the stock file less
+// the units of open orders, the number the page shows (caps). The database cannot be read: the whole stock file counts.
+async function checkMinimum(lines, db, host) {
   const min = MINIMUM * 100, total = totalCents(lines), units = (all) => all.reduce((n, l) => n + l.qty, 0);
   if (total >= min) return;
+  const cap = await caps(db, host), ALL = STOCKED.map((a) => ({ ...a, qty: cap[a.key] ?? a.qty }));
   const least = 'The minimum order is $' + MINIMUM.toLocaleString('en-US'), comes = ' This order comes to ' + money(total) + '.';
   if (totalCents(ALL) >= min) bad(least + '.' + comes);
   if (units(lines) < units(ALL)) bad(least + '. All our stock together is less, so an order has to take all of it.' + comes);
@@ -136,7 +138,6 @@ function validate(body) {
     // Name and price are the server's. line.priceEach is never read.
     return { tab: tab.tab, name: clean(item.name), qty: line.qty, cents: priceCents(item, tab.rate), list: line.portfolio, key: keyOf(line.portfolio, item), item };
   });
-  checkMinimum(lines);
   return { name, store: storeName, phone: phone.trim(), email, note: cleanText(note), lines };
 }
 
@@ -415,6 +416,7 @@ export async function onRequest(context) {
     }
 
     const order = validate(body);
+    await checkMinimum(order.lines, env.DB, host);
     needMail(env);
 
     // Rate limit. If the store cannot be reached the order still reaches the owner, but no mail goes to a caller-supplied address.

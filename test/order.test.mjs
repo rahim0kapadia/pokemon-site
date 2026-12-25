@@ -525,6 +525,17 @@ await test('the whole stock is worth less than the minimum: an order of all of i
   } finally { dev.stop(); }
 });
 
+await test('what is left after an open order is worth less than the minimum: an order of all that is left passes, nothing smaller', async () => {
+  const x = MINIMUM, dev = await startDev({ root: copyProject('min-left', x, limitStock(x)) });
+  try {
+    assert.equal((await post(order({ items: [part('Half', 2), over] }), { dev })).status, 200); // leaves one Half and Under: a cent under the minimum
+    const rest = [part('Half', 1), part('Under', 1)];
+    assert.equal((await refused(400, order({ items: [rest[0]] }), { dev, taken: true })).json.error, `The minimum order is ${dollars(x)}. All our stock together is less, so an order has to take all of it. This order comes to ${usd(x / 2)}.`);
+    assert.equal((await post(order({ items: rest }), { dev, taken: true })).status, 200);
+    assert.ok(mails.length === 1 && mails[0].body.includes('Total: ' + usd(x - 0.01)));
+  } finally { dev.stop(); }
+});
+
 await test('the project as it is, real minimum and real snapshot: an order that reaches it passes, its cheapest product alone does not', async () => {
   const dev = await startDev();
   try {
